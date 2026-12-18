@@ -3,10 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../api/auth.jsx";
 import { api, download } from "../api/client.js";
 import Icon from "../components/Icon.jsx";
+import { useDialog } from "../components/GlassDialog.jsx";
 import StatsPage from "./StatsPage.jsx";
 import NotificationsSettings from "../components/NotificationsSettings.jsx";
 
 export default function ProfilePage() {
+  const { confirm } = useDialog();
   const { user, logout, updateUser } = useAuth();
   const navigate = useNavigate();
   const [view, setView] = useState(() => {
@@ -182,7 +184,7 @@ export default function ProfilePage() {
 
   async function deleteAccount() {
     setDelMsg("");
-    if (!window.confirm("Na pewno usunąć konto i wszystkie dane? Tego nie da się cofnąć.")) return;
+    if (!(await confirm("Na pewno usunąć konto i wszystkie dane? Tego nie da się cofnąć.", { danger: true, action: "Usuń konto" }))) return;
     try {
       await api("/me", { method: "DELETE", body: { password: delPw } });
       await logout();
@@ -594,8 +596,8 @@ export default function ProfilePage() {
             <button
               className="btn ghost block"
               disabled={shareBusy}
-              onClick={() => {
-                if (window.confirm("Utworzyć nowy link? Stary przestanie działać.")) shareCall("POST", {});
+              onClick={async () => {
+                if (await confirm("Utworzyć nowy link? Stary przestanie działać.", { action: "Utwórz link" })) await shareCall("POST", {});
               }}
             >
               Utwórz nowy link (stary przestanie działać)
@@ -605,7 +607,7 @@ export default function ProfilePage() {
               style={{ marginTop: 10 }}
               disabled={shareBusy}
               onClick={async () => {
-                if (!window.confirm("Wyłączyć udostępnianie? Partner straci dostęp.")) return;
+                if (!(await confirm("Wyłączyć udostępnianie? Partner straci dostęp.", { danger: true, action: "Wyłącz" }))) return;
                 await shareCall("DELETE");
               }}
             >

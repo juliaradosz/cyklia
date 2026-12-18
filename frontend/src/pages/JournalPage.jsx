@@ -17,6 +17,7 @@ import {
   PHASE_HINTS,
 } from "../utils.js";
 import Icon from "../components/Icon.jsx";
+import { GlassDialog } from "../components/GlassDialog.jsx";
 import { clearCalState } from "../calstate.js";
 
 const EMPTY = {
@@ -888,8 +889,7 @@ export default function JournalPage() {
       </form>
 
       {showHistory && (
-        <div className="sheet-overlay" onClick={() => setShowHistory(false)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <GlassDialog label="Zapisane wpisy" onClose={() => setShowHistory(false)}>
             <div className="sheet-head">
               <b>Zapisane wpisy</b>
               <button
@@ -952,8 +952,7 @@ export default function JournalPage() {
                 );
               })}
             </div>
-          </div>
-        </div>
+        </GlassDialog>
       )}
     </div>
   );

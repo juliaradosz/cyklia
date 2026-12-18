@@ -14,6 +14,7 @@ import {
   WEEK_LETTERS,
 } from "../utils.js";
 import Icon from "../components/Icon.jsx";
+import { GlassDialog, useDialog } from "../components/GlassDialog.jsx";
 import { saveCalState, takeCalState, clearCalState } from "../calstate.js";
 
 const DOW = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
@@ -41,6 +42,7 @@ function monthCells(y, m) {
 }
 
 export default function CalendarPage() {
+  const { confirm, alert } = useDialog();
   const { data, reload } = useCalendar();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -279,7 +281,7 @@ export default function CalendarPage() {
       setPillDates(p?.dates || []);
       reload();
     } catch (err) {
-      alert(err.message || "Nie udało się zapisać");
+      await alert(err.message || "Nie udało się zapisać");
     } finally {
       setBusy(false);
     }
@@ -312,7 +314,7 @@ export default function CalendarPage() {
       });
       setSelStatus(s);
     } catch (err) {
-      alert(err.message || "Nie udało się zapisać");
+      await alert(err.message || "Nie udało się zapisać");
     } finally {
       setBusy(false);
     }
@@ -343,7 +345,7 @@ export default function CalendarPage() {
 
   async function deleteSelectedPeriod() {
     if (!selectedCycle) return;
-    if (!window.confirm(`Usunąć okres rozpoczęty ${formatPL(selectedCycle.start_date)}?`)) return;
+    if (!(await confirm(`Usunąć okres rozpoczęty ${formatPL(selectedCycle.start_date)}?`, { danger: true, action: "Usuń okres" }))) return;
     setBusy(true);
     try {
       await api(`/cycles/${selectedCycle.id}`, { method: "DELETE" });
@@ -351,7 +353,7 @@ export default function CalendarPage() {
       setCycles(c || []);
       reload();
     } catch (err) {
-      alert(err.message || "Nie udało się usunąć");
+      await alert(err.message || "Nie udało się usunąć");
     } finally {
       setBusy(false);
     }
@@ -367,7 +369,7 @@ export default function CalendarPage() {
       });
       reload();
     } catch (err) {
-      alert(err.message || "Nie udało się zapisać");
+      await alert(err.message || "Nie udało się zapisać");
     } finally {
       setBusy(false);
     }
@@ -389,7 +391,7 @@ export default function CalendarPage() {
       setCycles(c || []);
       reload();
     } catch (err) {
-      alert(err.message || "Nie udało się zapisać");
+      await alert(err.message || "Nie udało się zapisać");
     } finally {
       setBusy(false);
     }
@@ -580,34 +582,20 @@ export default function CalendarPage() {
       )}
 
       {selected && (
-        <div className="sheet-mask" onClick={() => setSelected(null)}>
-          <div
-            className="sheet"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-label={formatPL(selected)}
-          >
-            <div className="sheet-handle" />
-            <button
-              className="icon-btn sheet-close"
-              onClick={() => setSelected(null)}
-              aria-label="Zamknij"
-            >
-              <Icon name="x" size={18} />
-            </button>
-
+        <GlassDialog label={formatPL(selected)} onClose={() => setSelected(null)} className="calendar-dialog">
             <div className="sheet-head">
               <div className="sh-info">
                 <h3>{formatPL(selected)}</h3>
                 <span className="tag">{phaseLabel(selected)}</span>
               </div>
-              <button
-                className="sh-add"
-                onClick={goAddSymptoms}
-                aria-label="Dodaj lub edytuj wpis"
-              >
-                <Icon name="plus" size={20} />
-              </button>
+              <div className="dialog-head-actions">
+                <button className="sh-add" onClick={goAddSymptoms} aria-label="Dodaj lub edytuj wpis">
+                  <Icon name="plus" size={20} />
+                </button>
+                <button className="icon-btn" onClick={() => setSelected(null)} aria-label="Zamknij">
+                  <Icon name="x" size={18} />
+                </button>
+              </div>
             </div>
 
             {selected > today ? (
@@ -707,9 +695,9 @@ export default function CalendarPage() {
                         />
                         <button
                           className="sheet-btn soft"
-                          onClick={() => {
+                          onClick={async () => {
                             if (
-                              window.confirm(
+                              await confirm(
                                 "Zaczęłaś nowy blister tego dnia? Harmonogram i prognoza okresu przesuną się."
                               )
                             )
@@ -808,8 +796,7 @@ export default function CalendarPage() {
                 )}
               </div>
             )}
-          </div>
-        </div>
+        </GlassDialog>
       )}
     </div>
   );

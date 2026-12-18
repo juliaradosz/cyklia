@@ -3905,15 +3905,77 @@ select {
   margin-bottom: 10px;
 }
 
-/* Arkusze (dolne okna) — prawie nieprzezroczyste, żeby treść i pasek
-   nawigacji pod spodem nie prześwitywały i tekst był czytelny. */
-.sheet {
-  background: rgba(255, 250, 252, 0.96);
+/* Wspólne szklane okna w natywnej warstwie dialogów, ponad nawigacją. */
+.sheet.glass-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(360px, calc(100% - 40px));
+  max-width: none;
+  max-height: min(76dvh, calc(100dvh - 44px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 18px;
+  color: var(--ink);
+  background: rgba(255, 249, 253, 0.88);
+  backdrop-filter: blur(24px) saturate(1.35);
+  -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 24px;
+  box-shadow: 0 16px 48px rgba(67, 25, 50, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  animation: glass-enter 180ms ease-out;
 }
-.cal-screen .sheet {
-  padding-bottom: calc(104px + env(safe-area-inset-bottom));
-  overflow-y: auto;
+.glass-dialog::backdrop {
+  background: rgba(65, 35, 54, 0.20);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
 }
+@keyframes glass-enter {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet.glass-dialog { animation: none; }
+}
+.glass-dialog .sheet-head { gap: 8px; margin-bottom: 12px; }
+.glass-dialog .sheet-head b, .glass-dialog .sheet-head h3 {
+  font-size: 17px;
+  line-height: 1.25;
+}
+.glass-dialog .icon-btn { width: 36px; height: 36px; flex: none; }
+.glass-dialog .sheet-lbl { font-size: 13px; color: var(--ink-2); }
+.glass-dialog .sheet-input, .glass-dialog .pc-time {
+  min-width: 0;
+  max-width: 100%;
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(170, 115, 145, 0.20);
+  border-radius: 12px;
+  font-size: 16px;
+  padding: 10px 12px;
+}
+.glass-dialog .sheet-input:focus-visible { outline: 2px solid var(--pink-500); outline-offset: 2px; }
+.glass-dialog .sheet-actions { margin-top: 12px; }
+.glass-dialog .sheet-row { padding: 9px 0; }
+.dialog-head-actions { display: flex; align-items: center; gap: 5px; flex: none; }
+.dialog-head-actions .sh-add { width: 36px; height: 36px; }
+.glass-dialog .period-summary {
+  margin: 14px 0 4px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.period-summary strong, .period-summary span { display: block; }
+.period-summary strong { color: var(--ink); font-size: 14px; }
+.glass-dialog .hist-list { max-height: none; overflow: visible; }
+.confirm-dialog h3 { margin: 0 0 8px; font-size: 18px; }
+.confirm-dialog p { margin: 0 0 18px; color: var(--ink-2); line-height: 1.5; font-size: 14px; }
+.dialog-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.dialog-buttons .btn { flex: 1 1 110px; padding: 11px 12px; }
+@media (max-width: 340px) {
+  .sheet.glass-dialog { width: calc(100% - 28px); padding: 14px; }
+}
+
 
 /* ---------- Widok partnera ---------- */
 .partner-page {
