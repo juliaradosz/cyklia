@@ -265,3 +265,10 @@ Każde przypomnienie wysyłane **najwyżej raz dziennie** (tabela `notification_
   informacja o tabletce (godzina wzięcia), ekran „Dla par”: czego dziś
   potrzebuję, codzienny quiz dla par z podsumowaniem zgodności, pomysły na
   randkę; w dzienniku usunięte „Trawienie”, „Krwawienie” tylko w dni okresu.
+
+### Kalendarz, tabletki i inspiracje
+- Start: jeden przycisk „Zanotuj okres” otwiera kalendarz z dzisiejszym dniem i domyślną długością okresu. Ponowne dotknięcie początku usuwa wybór; można wybrać inną datę i zmienić koniec.
+- Kalendarz: wybór dnia pozwala zanotować okres, przejść do objawów i zapisać tabletki w trybie antykoncepcji. Zapisy faktycznych zdarzeń nie są dostępne w przyszłości.
+- Tabletki: `pill_logs.kind` odróżnia aktywną tabletkę od placebo; `schedule_action` zachowuje zgodność ze starymi wpisami. Placebo nie przesuwa prognozy. Zapis aktywnej w pierwszy dzień przerwy przesuwa prognozę o jeden dzień, a później w przerwie rozpoczyna nową prognozę od wpisanej daty. Wyraźne rozpoczęcie blistra jest osobną akcją. Usunięcie wpisu przelicza prognozę. Nie jest to zalecenie dawkowania.
+- Inspiracje: cztery pozycje wybierane dziennie według rzeczywistych okresów, szacowanej fazy i zapisanych objawów. Przy antykoncepcji nie przypisuje się owulacji. Biblioteka 53 artykułów, w tym 22 nowe z odnośnikami do źródeł.
+- Testy backendu: `cd backend && python -m unittest discover -s tests -v`.

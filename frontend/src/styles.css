@@ -3335,7 +3335,7 @@ select {
 }
 .ds-bubbles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
   max-width: 380px;
@@ -4220,3 +4220,16 @@ select {
   margin-bottom: 10px;
   user-select: all;
 }
+
+.period-picker-hint { font-size: 13px; color: var(--ink-2); margin: 6px 0 12px; }
+.period-picker-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.period-picker-nav b { text-transform: capitalize; }
+.period-picker-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.period-picker-dow { font-size: 11px; color: var(--ink-2); padding: 5px 0; }
+.period-picker-day { aspect-ratio: 1; min-width: 0; border: 0; border-radius: 12px; background: rgba(255,255,255,.55); color: var(--ink); font: inherit; font-size: 13px; }
+.period-picker-day.outside { opacity: .46; }
+.period-picker-day.in-range { background: #f7c5d9; color: #842b4d; opacity: 1; }
+.period-picker-day.first { background: #c43e72; color: white; font-weight: 700; }
+.period-picker-day.today { outline: 1px solid #c43e72; outline-offset: -2px; }
+.period-picker-day:disabled:not(.in-range) { opacity: .48; }
+.period-picker-day:focus-visible { outline: 2px solid #a22d5e; }

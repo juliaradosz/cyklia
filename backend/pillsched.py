@@ -11,7 +11,7 @@ def _break_days(user):
     return int(v) if v is not None else 7
 
 
-def pill_anchor(user_id, user):
+def pill_anchor(user_id, user, as_of=None):
     """Dzień 1 bieżącego blistra, wyliczany z faktycznie zaznaczonych tabletek.
 
     Zasady (przechodzimy po wpisach od najstarszego):
@@ -28,7 +28,7 @@ def pill_anchor(user_id, user):
     brk = _break_days(user)
     total = active + brk
     profile_start = user.get("pill_start_date") or None
-    today = localtime.today()
+    today = as_of or localtime.today().isoformat()
 
     anchor = None
     if profile_start:
@@ -38,8 +38,8 @@ def pill_anchor(user_id, user):
             anchor = None
 
     rows = db.query(
-        "SELECT date FROM pill_logs WHERE user_id = ? AND date <= ? ORDER BY date",
-        (user_id, today.isoformat()),
+        "SELECT date, kind, schedule_action FROM pill_logs WHERE user_id = ? AND date <= ? ORDER BY date",
+        (user_id, today),
     )
     prev = None
     for r in rows:
@@ -47,6 +47,9 @@ def pill_anchor(user_id, user):
             d = datetime.strptime(r["date"], "%Y-%m-%d").date()
         except (TypeError, ValueError):
             continue
+        if r["kind"] == "placebo":
+            continue
+        action = r["schedule_action"]
         if anchor is None:
             anchor = d
         else:
@@ -54,7 +57,20 @@ def pill_anchor(user_id, user):
             if pos < 0:
                 # wpis sprzed daty startu z profilu — ignorujemy
                 continue
-            if brk == 0:
+            if action == "restart":
+                anchor = d
+            elif action == "auto":
+                pos_in_pack = pos % total
+                pack_start = anchor + timedelta(days=(pos // total) * total)
+                if brk and pos_in_pack == active:
+                    # Faktyczny dodatkowy dzień aktywny: przesunięcie prognozy o dzień.
+                    anchor = pack_start + timedelta(days=1)
+                elif brk and pos_in_pack > active:
+                    # Faktyczne rozpoczęcie wcześniej w trakcie przerwy.
+                    anchor = d
+                else:
+                    anchor = pack_start
+            elif brk == 0:
                 anchor = anchor + timedelta(days=(pos // total) * total)
             elif prev is not None and (d - prev).days > brk + 1 and pos % total != 0:
                 # dłuższa przerwa niż w schemacie → nowy blister od dziś
