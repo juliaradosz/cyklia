@@ -13,6 +13,7 @@ import {
 import { api } from "../api/client.js";
 import { useEffect, useRef, useState } from "react";
 import Icon from "../components/Icon.jsx";
+import { GlassDialog, useDialog } from "../components/GlassDialog.jsx";
 
 const SEX_ACT = [
   "Dzień bez seksu",
@@ -30,6 +31,7 @@ const LIBIDO_ACT = ["Wysokie libido", "Średnie libido", "Niskie libido"];
 
 export default function Dashboard() {
   const { data, reload } = useCalendar();
+  const { confirm } = useDialog();
   const navigate = useNavigate();
   const [entry, setEntry] = useState(null);
   const [cycles, setCycles] = useState([]);
@@ -351,9 +353,9 @@ export default function Dashboard() {
   async function logPill(newPack = false) {
     if (
       newPack &&
-      !window.confirm(
+      !(await confirm(
         "Zaczynasz nowy blister już dziś? Cyklia przesunie harmonogram: okres wypadnie kilka dni po ostatniej tabletce z tego blistra."
-      )
+      ))
     )
       return;
     setPillErr("");
@@ -677,8 +679,7 @@ export default function Dashboard() {
       )}
 
       {sheet === "sex" && (
-        <div className="sheet-overlay" onClick={() => setSheet(null)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <GlassDialog label="Seks i libido" onClose={() => setSheet(null)}>
             <div className="sheet-head">
               <b>Seks i libido</b>
               <button className="icon-btn" onClick={() => setSheet(null)} aria-label="Zamknij">
@@ -712,37 +713,37 @@ export default function Dashboard() {
             <button className="btn block mt" onClick={saveSex}>
               Zapisz
             </button>
-          </div>
-        </div>
+        </GlassDialog>
       )}
 
       {(sheet === "period" || sheet === "log-period") && (
-        <div className="sheet-overlay" onClick={() => setSheet(null)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <GlassDialog label={sheet === "log-period" ? "Zanotuj okres" : periodId ? "Edytuj okres" : "Dodaj okres"} onClose={() => setSheet(null)}>
             <div className="sheet-head">
               <b>{sheet === "log-period" ? "Zanotuj okres" : periodId ? "Edytuj okres" : "Dodaj okres"}</b>
               <button className="icon-btn" onClick={() => setSheet(null)} aria-label="Zamknij">
                 <Icon name="x" size={18} />
               </button>
             </div>
-            <label className="sheet-lbl">Początek</label>
+            <label className="sheet-lbl" htmlFor="period-start">Początek</label>
             <input
               type="date"
               className="sheet-input"
+              id="period-start"
               value={periodStart}
               max={today}
               onChange={(e) => changePeriodStart(e.target.value)}
             />
-            <label className="sheet-lbl">{sheet === "log-period" ? "Przewidywany koniec (możesz zmienić)" : "Koniec (opcjonalnie)"}</label>
+            <label className="sheet-lbl" htmlFor="period-end">{sheet === "log-period" ? "Przewidywany koniec" : "Koniec (opcjonalnie)"}</label>
             <input
               type="date"
               className="sheet-input"
+              id="period-end"
               value={periodEnd}
               min={periodStart || undefined}
               onChange={(e) => setPeriodEnd(e.target.value)}
             />
             {sheet === "log-period" && periodStart && periodEnd && periodEnd >= periodStart && (
-              <p className="muted">{dayMonthPL(periodStart)} – {dayMonthPL(periodEnd)} · {daysBetween(periodStart, periodEnd) + 1} dni. Domyślna długość z ustawień: {defaultPeriodLength} dni.</p>
+              <p className="period-summary"><strong>{dayMonthPL(periodStart)} – {dayMonthPL(periodEnd)} · {daysBetween(periodStart, periodEnd) + 1} dni</strong><span>Domyślna długość: {defaultPeriodLength} dni</span></p>
             )}
             {periodErr && <div className="error mt">{periodErr}</div>}
             <button className="btn block mt" disabled={periodSaving} onClick={savePeriod}>
@@ -753,8 +754,7 @@ export default function Dashboard() {
                 Usuń ten okres
               </button>
             )}
-          </div>
-        </div>
+        </GlassDialog>
       )}
     </div>
   );
