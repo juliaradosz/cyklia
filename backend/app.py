@@ -11,6 +11,7 @@ import localtime
 import pillsched
 import database as db
 import cycle as cyc
+import inspiration_picker
 import predict
 import couples
 import report
@@ -238,13 +239,18 @@ def create_app():
         status = _pill_status(user_id, day)
         if not status["on_pills"]:
             return jsonify({"error": "Włącz tryb tabletek w profilu (Antykoncepcja)."}), 400
-        # Tabletka w dniu przerwy jest dozwolona: oznacza rozpoczęcie nowego
-        # blistra wcześniej — harmonogram i prognoza okresu przesuwają się.
+        kind = data.get("kind", "active")
+        action = data.get("schedule_action", "auto")
+        if kind not in {"active", "placebo"} or action not in {"auto", "restart"}:
+            return jsonify({"error": "Nieprawidłowy rodzaj wpisu"}), 400
+        if kind == "placebo":
+            action = "auto"
         db.execute(
-            "INSERT INTO pill_logs (user_id, date, taken_at, created_at) "
-            "VALUES (?, ?, ?, ?) "
-            "ON CONFLICT(user_id, date) DO UPDATE SET taken_at = excluded.taken_at",
-            (user_id, day, taken_at, db.now_iso()),
+            "INSERT INTO pill_logs (user_id, date, taken_at, created_at, kind, schedule_action) "
+            "VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(user_id, date) DO UPDATE SET taken_at = excluded.taken_at, "
+            "kind = excluded.kind, schedule_action = excluded.schedule_action",
+            (user_id, day, taken_at, db.now_iso(), kind, action),
         )
         return jsonify(_pill_status(user_id, day))
 
@@ -834,33 +840,16 @@ def create_app():
             method=method["method"],
             pill_start=_pill_anchor(user_id, user),
         )
-        target = "any"
-        if (
-            not pred.get("on_pills")
-            and pred.get("has_data")
-            and pred.get("fertile_start")
-            and pred.get("fertile_end")
-            and pred["fertile_start"] <= today <= pred["fertile_end"]
-        ):
-            target = "ovulation"
-        else:
-            ph = _entry_phase(
-                today, pred, starts, period_length=user["period_length_default"]
-            )
-            target = {
-                "Okres": "period",
-                "Przerwa": "period",
-                "Faza lutealna": "luteal",
-            }.get(ph, "any")
+        target = inspiration_picker.phase_for(
+            today, starts, [c["end_date"] for c in cycles], pred
+        )
         rows = db.query(
             "SELECT id, slug, title, category, summary, read_minutes, badge, "
-            "tone, illustration, phase FROM articles ORDER BY id"
+            "tone, illustration, phase, keywords FROM articles ORDER BY id"
         )
+        entry = db.query_one("SELECT symptoms FROM entries WHERE user_id = ? AND date = ?", (user_id, today))
         saved = _saved_ids(user_id)
-        matched = [r for r in rows if r["phase"] == target]
-        matched_ids = {r["id"] for r in matched}
-        fallback = [r for r in rows if r["phase"] == "any" and r["id"] not in matched_ids]
-        picks = (matched + fallback)[:4]
+        picks = inspiration_picker.select_articles(rows, target, today, entry["symptoms"] if entry else None)
         return jsonify([dict(r, saved=r["id"] in saved) for r in picks])
 
     @app.get("/api/articles")
@@ -1179,7 +1168,7 @@ def _pill_status(user_id, day):
     starts = [c["start_date"] for c in cycles]
     ends = [c["end_date"] or None for c in cycles]
     on_pills = bool(user["pill_mode"])
-    anchor = _pill_anchor(user_id, user) if on_pills else None
+    anchor = pillsched.pill_anchor(user_id, user, min(day, localtime.today_iso())) if on_pills else None
     pred = cyc.build_calendar(
         starts,
         cycle_length=user["cycle_length_default"],
@@ -1215,7 +1204,7 @@ def _pill_status(user_id, day):
     late = False
     warning = None
     taken_at = log["taken_at"] if log else None
-    if taken_at:
+    if taken_at and log["kind"] != "placebo":
         try:
             eh, em = (int(x) for x in expected.split(":"))
             th, tm = (int(x) for x in taken_at.split(":"))
@@ -1249,6 +1238,7 @@ def _pill_status(user_id, day):
         "pack_day": pack_day,
         "taken": bool(log),
         "taken_at": taken_at,
+        "kind": log["kind"] if log else None,
         "expected_time": expected,
         "threshold_hours": threshold_h,
         "late": late,

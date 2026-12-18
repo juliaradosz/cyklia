@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS pill_logs (
     user_id INTEGER NOT NULL,
     date TEXT NOT NULL,
     taken_at TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'active',
+    schedule_action TEXT NOT NULL DEFAULT 'legacy',
     created_at TEXT NOT NULL,
     UNIQUE (user_id, date),
     FOREIGN KEY (user_id) REFERENCES users (id)
@@ -212,6 +214,8 @@ def now_iso():
 
 
 MIGRATIONS = [
+    ("ALTER TABLE pill_logs ADD COLUMN kind TEXT NOT NULL DEFAULT 'active'", "kind"),
+    ("ALTER TABLE pill_logs ADD COLUMN schedule_action TEXT NOT NULL DEFAULT 'legacy'", "schedule_action"),
     # tryb tabletek antykoncepcyjnych (users)
     ("ALTER TABLE users ADD COLUMN pill_mode INTEGER DEFAULT 0", "pill_mode"),
     ("ALTER TABLE users ADD COLUMN pill_cycle_days INTEGER DEFAULT 21", "pill_cycle_days"),
@@ -283,8 +287,11 @@ def migrate(conn=None):
     ecols = {r["name"] for r in conn.execute("PRAGMA table_info(entries)")}
     acols = {r["name"] for r in conn.execute("PRAGMA table_info(articles)")}
     mcols = {r["name"] for r in conn.execute("PRAGMA table_info(chat_messages)")}
+    pcols = {r["name"] for r in conn.execute("PRAGMA table_info(pill_logs)")}
     for sql, col in MIGRATIONS:
-        if col in USER_COLS:
+        if col in {"kind", "schedule_action"}:
+            cols_set = pcols
+        elif col in USER_COLS:
             cols_set = cols
         elif col in {"libido", "stress", "mucus", "weight", "steps", "sleep_quality", "sex", "bleeding", "digestive"}:
             cols_set = ecols

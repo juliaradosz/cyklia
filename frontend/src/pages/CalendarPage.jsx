@@ -10,7 +10,6 @@ import {
   addDays,
   daysBetween,
   formatPL,
-  MOODS,
   WEEK_LETTERS,
 } from "../utils.js";
 import Icon from "../components/Icon.jsx";
@@ -269,12 +268,12 @@ export default function CalendarPage() {
     navigate(`/dziennik?${q.toString()}`);
   }
 
-  async function markPill() {
+  async function markPill(kind = "active", action = "auto") {
     setBusy(true);
     try {
       const s = await api("/pills/log", {
         method: "POST",
-        body: { date: selected, time: pillTime },
+        body: { date: selected, time: pillTime, kind, schedule_action: action },
       });
       setSelStatus(s);
       const p = await api("/pills/log/dates").catch(() => ({ dates: [] }));
@@ -380,6 +379,11 @@ export default function CalendarPage() {
     setBusy(true);
     try {
       const per = Math.max(1, Number(user?.period_length_default) || 5);
+      const end = addDays(selected, per - 1);
+      if (cycles.some(c => c.start_date <= end && (c.end_date || addDays(c.start_date, per - 1)) >= selected)) {
+        await alert("Ten zakres pokrywa się z zapisanym okresem.");
+        return;
+      }
       await api("/cycles", {
         method: "POST",
         body: {
@@ -404,27 +408,6 @@ export default function CalendarPage() {
       return [];
     }
   })();
-  const moods = (() => {
-    if (!entry?.mood) return [];
-    let keys;
-    try {
-      keys = JSON.parse(entry.mood);
-    } catch {
-      keys = null;
-    }
-    if (!Array.isArray(keys)) keys = [entry.mood];
-    return keys
-      .map((k) => MOODS.find((m) => m.key === k))
-      .filter(Boolean);
-  })();
-  const sexItems = (() => {
-    try {
-      return entry?.sex ? JSON.parse(entry.sex) : [];
-    } catch {
-      return [];
-    }
-  })();
-  const sexShown = sexItems.filter((x) => x && x !== "Dzień bez seksu");
   const selectedIsPeriod = selected ? periodDays.has(selected) : false;
 
   return (
@@ -589,9 +572,6 @@ export default function CalendarPage() {
                 <span className="tag">{phaseLabel(selected)}</span>
               </div>
               <div className="dialog-head-actions">
-                <button className="sh-add" onClick={goAddSymptoms} aria-label="Dodaj lub edytuj wpis">
-                  <Icon name="plus" size={20} />
-                </button>
                 <button className="icon-btn" onClick={() => setSelected(null)} aria-label="Zamknij">
                   <Icon name="x" size={18} />
                 </button>
@@ -623,7 +603,7 @@ export default function CalendarPage() {
                 disabled={busy}
                 style={{ marginBottom: 10 }}
               >
-                <Icon name="droplet" size={17} /> Okres zaczął się tego dnia
+                <Icon name="droplet" size={17} /> Zanotuj okres tego dnia
               </button>
             )}
 
@@ -642,115 +622,35 @@ export default function CalendarPage() {
                 </button>
               </div>
             </div>
-            <div className="sheet-row">
-              <span className="sr-label">Obserwacje</span>
-              <span className="sr-value">
-                {entry?.notes ? entry.notes.slice(0, 48) + (entry.notes.length > 48 ? "…" : "") : "—"}
-              </span>
-            </div>
-            <div className="sheet-row">
-              <span className="sr-label">Aktywność</span>
-              <span className="sr-value">
-                {entry?.activity ? `${entry.activity} min` : "—"}
-              </span>
-            </div>
-            <div className="sheet-row">
-              <span className="sr-label">Temperatura</span>
-              <span className="sr-value">
-                {entry?.temperature ? `${entry.temperature}°C` : "—"}
-              </span>
-            </div>
-            <div className="sheet-row">
-              <span className="sr-label">Nastrój</span>
-              <span className="sr-value">
-                {moods.length
-                  ? moods.map((m) => `${m.emoji} ${m.label}`).join(", ")
-                  : "—"}
-              </span>
-            </div>
-            <div className="sheet-row">
-              <span className="sr-label">Stosunek</span>
-              <span className="sr-value">
-                {sexShown.length ? sexShown.join(", ") : "—"}
-              </span>
-            </div>
-
             {!patchMode && onPills && selStatus && (
               <div className="sheet-pill">
                 <div className="sr-label" style={{ textAlign: "left" }}>
                   Tabletka antykoncepcyjna
                 </div>
-                {!selStatus.needs_log ? (
+                {selStatus.taken ? (
                   <>
                     <div className="sr-value" style={{ textAlign: "left" }}>
-                      Dzień przerwy — bez tabletki
+                      {selStatus.kind === "placebo" ? "Placebo" : "Tabletka aktywna"} · {selStatus.taken_at}
                     </div>
-                    {selected <= today && (
-                      <div className="pill-log-row">
-                        <input
-                          type="time"
-                          className="pc-time"
-                          value={pillTime}
-                          onChange={(e) => setPillTime(e.target.value)}
-                        />
-                        <button
-                          className="sheet-btn soft"
-                          onClick={async () => {
-                            if (
-                              await confirm(
-                                "Zaczęłaś nowy blister tego dnia? Harmonogram i prognoza okresu przesuną się."
-                              )
-                            )
-                              markPill();
-                          }}
-                          disabled={busy}
-                          style={{ padding: "10px 14px" }}
-                        >
-                          <Icon name="pill" size={16} /> Nowy blister
-                        </button>
-                      </div>
-                    )}
-                  </>
-                ) : selStatus.taken ? (
-                  <>
-                    <div className="sr-value" style={{ textAlign: "left" }}>
-                      Wzięta o {selStatus.taken_at}
-                      {selStatus.late ? (
-                        <span className="late"> (spóźniona)</span>
-                      ) : (
-                        ""
-                      )}
-                    </div>
-                    <button
-                      className="sheet-btn soft"
-                      onClick={unmarkPill}
-                      disabled={busy}
-                    >
-                      <Icon name="trash" size={16} /> Cofnij tabletkę
-                    </button>
+                    <button className="sheet-btn soft" onClick={unmarkPill} disabled={busy}><Icon name="trash" size={16}/> Cofnij zapis</button>
                   </>
                 ) : selected > today ? (
-                  <div className="sr-value" style={{ textAlign: "left" }}>
-                    Dzień z tabletką
-                    {selStatus.pack_day > 0 ? ` (${selStatus.pack_day}. w blistrze)` : ""}
-                  </div>
+                  <div className="sr-value">Przyszły dzień – zapis jest możliwy po przyjęciu tabletki.</div>
                 ) : (
-                  <div className="pill-log-row">
-                    <input
-                      type="time"
-                      className="pc-time"
-                      value={pillTime}
-                      onChange={(e) => setPillTime(e.target.value)}
-                    />
-                    <button
-                      className="sheet-btn soft"
-                      onClick={markPill}
-                      disabled={busy}
-                      style={{ padding: "10px 14px" }}
-                    >
-                      <Icon name="check" size={16} /> Wzięłam
-                    </button>
-                  </div>
+                  <>
+                    <div className="sr-value" style={{ textAlign: "left" }}>{selStatus.in_break ? "Planowana przerwa / placebo" : "Planowana tabletka aktywna"}</div>
+                    <label className="sheet-lbl">Godzina przyjęcia</label>
+                    <input type="time" className="sheet-input" value={pillTime} onChange={e => setPillTime(e.target.value)}/>
+                    <div className="sheet-actions">
+                      <button className="sheet-btn soft" disabled={busy} onClick={async () => {
+                        if (!selStatus.in_break || await confirm("Zapisać faktyczne przyjęcie tabletki aktywnej? Aplikacja przeliczy prognozę harmonogramu. To nie jest zalecenie zmiany dawkowania.")) markPill("active");
+                      }}><Icon name="check" size={16}/> Wzięłam aktywną</button>
+                      {selStatus.in_break && <button className="sheet-btn soft" disabled={busy} onClick={() => markPill("placebo")}><Icon name="check" size={16}/> Wzięłam placebo</button>}
+                      {selStatus.in_break && <button className="sheet-btn soft" disabled={busy} onClick={async () => {
+                        if (await confirm("Czy faktycznie rozpoczęłaś nowy blister tego dnia?")) markPill("active", "restart");
+                      }}>Rozpoczęłam nowy blister</button>}
+                    </div>
+                  </>
                 )}
               </div>
             )}

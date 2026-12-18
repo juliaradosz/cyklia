@@ -126,6 +126,11 @@ export default function InspirationArticlePage() {
         )}
 
         {content.summary && <p className="insp-art-summary">{content.summary}</p>}
+        {content.sources?.length > 0 && <div className="insp-sec">
+          <h2 className="insp-sec-h">Źródła i dalsza lektura</h2>
+          <ul className="insp-list">{content.sources.map((source) => <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.label}</a></li>)}</ul>
+          <p className="muted">Materiał edukacyjny, nie zastępuje konsultacji medycznej.</p>
+        </div>}
       </div>
 
       {related.length > 0 && (

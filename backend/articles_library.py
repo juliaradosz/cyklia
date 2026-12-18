@@ -1351,3 +1351,6 @@ CATEGORY_ORDER = [
     "Poznaj swój cykl",
     "Ciało i samopoczucie",
 ]
+
+from articles_extra import ARTICLES_EXTRA
+ARTICLES += ARTICLES_EXTRA

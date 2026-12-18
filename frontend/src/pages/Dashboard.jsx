@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { useCalendar, addPeriod, removePeriod } from "../hooks.js";
+import { useCalendar, addPeriod } from "../hooks.js";
 import { emojiFor } from "../inspiration.js";
 import {
   todayISO,
@@ -12,6 +12,7 @@ import {
 } from "../utils.js";
 import { api } from "../api/client.js";
 import { useEffect, useRef, useState } from "react";
+import PeriodPicker from "../components/PeriodPicker.jsx";
 import Icon from "../components/Icon.jsx";
 import { GlassDialog, useDialog } from "../components/GlassDialog.jsx";
 
@@ -46,7 +47,6 @@ export default function Dashboard() {
   const [sheet, setSheet] = useState(null);
   const [sexSel, setSexSel] = useState([]);
   const [libidoSel, setLibidoSel] = useState("");
-  const [periodId, setPeriodId] = useState(null);
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
   const [periodErr, setPeriodErr] = useState("");
@@ -231,7 +231,6 @@ export default function Dashboard() {
   const defaultPeriodLength = Math.max(1, Math.min(14, Number(pred.period_length) || 5));
 
   function openLogPeriod() {
-    setPeriodId(null);
     setPeriodStart(today);
     setPeriodEnd(addDays(today, defaultPeriodLength - 1));
     setPeriodErr("");
@@ -243,21 +242,6 @@ export default function Dashboard() {
     if (sheet === "log-period") {
       setPeriodEnd(value ? addDays(value, defaultPeriodLength - 1) : "");
     }
-  }
-
-  function openPeriod() {
-    if (currentPeriod) {
-      setPeriodId(currentPeriod.id);
-      setPeriodStart(currentPeriod.start_date);
-      setPeriodEnd(currentPeriod.end_date || "");
-    } else {
-      // brak trwającego okresu → dodawanie nowego (domyślnie wybrany dzień)
-      setPeriodId(null);
-      setPeriodStart(activeDay <= today ? activeDay : today);
-      setPeriodEnd("");
-    }
-    setPeriodErr("");
-    setSheet("period");
   }
 
   async function endPeriodToday() {
@@ -323,14 +307,7 @@ export default function Dashboard() {
     }
     setPeriodSaving(true);
     try {
-      if (periodId) {
-        await api(`/cycles/${periodId}`, {
-          method: "PATCH",
-          body: { start_date: periodStart, end_date: periodEnd || null },
-        });
-      } else {
-        await addPeriod(periodStart, periodEnd || undefined, 1);
-      }
+      await addPeriod(periodStart, periodEnd, 1);
       setSheet(null);
       reload();
     } catch (err) {
@@ -340,21 +317,11 @@ export default function Dashboard() {
     }
   }
 
-  async function deletePeriod() {
-    try {
-      await removePeriod(periodId);
-      setSheet(null);
-      reload();
-    } catch {
-      /* ignore */
-    }
-  }
-
   async function logPill(newPack = false) {
     if (
       newPack &&
       !(await confirm(
-        "Zaczynasz nowy blister już dziś? Cyklia przesunie harmonogram: okres wypadnie kilka dni po ostatniej tabletce z tego blistra."
+        "Czy faktycznie rozpoczęłaś nowy blister? Aplikacja przeliczy prognozę harmonogramu."
       ))
     )
       return;
@@ -363,11 +330,11 @@ export default function Dashboard() {
     try {
       const pl = await api("/pills/log", {
         method: "POST",
-        body: { date: today, time: editTime ? pillTimeInput : nowHM() },
+        body: { date: today, time: editTime ? pillTimeInput : nowHM(), kind: "active", schedule_action: newPack ? "restart" : "auto" },
       });
       setPillLog(pl);
       setEditTime(false);
-      if (newPack) reload();
+      reload();
     } catch (err) {
       setPillErr(err.message);
     } finally {
@@ -378,11 +345,10 @@ export default function Dashboard() {
   async function undoPill() {
     setPillErr("");
     try {
-      const firstOfPack = pillLog?.pack_day === 1;
       const pl = await api("/pills/log", { method: "DELETE", body: { date: today } });
       setPillLog(pl);
       setPillTimeInput(nowHM());
-      if (firstOfPack || pl?.in_break) reload();
+      reload();
     } catch (err) {
       setPillErr(err.message);
     }
@@ -495,12 +461,6 @@ export default function Dashboard() {
           <div className="ds-note">{noteLine}</div>
         </div>
         <div className="ds-bubbles">
-          <button className="ds-bubble" onClick={openPeriod}>
-            <span className="ds-b-ico">
-              <Icon name="calendar" size={22} />
-            </span>
-            {currentPeriod ? "Edytuj okres" : "Dodaj okres"}
-          </button>
           <button className="ds-bubble" onClick={openLogPeriod}>
             <span className="ds-b-ico">
               <Icon name="droplet" size={22} />
@@ -522,7 +482,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {isTodayView && !patchMode && onPills && pillLog && !pillLog.taken && (pillLog.needs_log || pillLog.in_break) && (
+      {isTodayView && !patchMode && onPills && pillLog && (pillLog.taken || pillLog.needs_log || pillLog.in_break) && (
         <div className={`dash-pill${pillLog.taken ? " done" : ""}${pillLog.late ? " late" : ""}`}>
           <div className="dp-row">
             <div className="dp-ico">
@@ -531,7 +491,7 @@ export default function Dashboard() {
             <div className="dp-body">
               {pillLog.taken ? (
                 <>
-                  <b>Tabletka wzięta o {pillLog.taken_at}</b>
+                  <b>{pillLog.kind === "placebo" ? "Placebo" : "Tabletka"} wzięta o {pillLog.taken_at}</b>
                   <span className="dp-sub">
                     {pillLog.pack_day > 0
                       ? `Dzień ${pillLog.pack_day} z ${pillLog.active_days}`
@@ -601,8 +561,9 @@ export default function Dashboard() {
 
           {!pillLog.taken && pillLog.in_break && (
             <div className="dp-extra">
+              <button className="dp-link" onClick={() => navigate("/kalendarz")}>Zanotuj aktywną tabletkę lub placebo w kalendarzu</button>
               <button className="dp-link" disabled={busy} onClick={() => logPill(true)}>
-                Zaczynam nowy blister dziś
+                Zanotuj rozpoczęcie nowego blistra
               </button>
             </div>
           )}
@@ -650,7 +611,7 @@ export default function Dashboard() {
       </div>
       {inspos.length === 0 ? (
         <p className="muted" style={{ fontSize: 13, padding: "6px 2px" }}>
-          Dodaj pierwszy okres, by zobaczyć dopasowane inspiracje.
+          Brak inspiracji do wyświetlenia.
         </p>
       ) : (
         <div className="inspo-scroll">
@@ -716,44 +677,22 @@ export default function Dashboard() {
         </GlassDialog>
       )}
 
-      {(sheet === "period" || sheet === "log-period") && (
-        <GlassDialog label={sheet === "log-period" ? "Zanotuj okres" : periodId ? "Edytuj okres" : "Dodaj okres"} onClose={() => setSheet(null)}>
-            <div className="sheet-head">
-              <b>{sheet === "log-period" ? "Zanotuj okres" : periodId ? "Edytuj okres" : "Dodaj okres"}</b>
-              <button className="icon-btn" onClick={() => setSheet(null)} aria-label="Zamknij">
-                <Icon name="x" size={18} />
-              </button>
-            </div>
-            <label className="sheet-lbl" htmlFor="period-start">Początek</label>
-            <input
-              type="date"
-              className="sheet-input"
-              id="period-start"
-              value={periodStart}
-              max={today}
-              onChange={(e) => changePeriodStart(e.target.value)}
-            />
-            <label className="sheet-lbl" htmlFor="period-end">{sheet === "log-period" ? "Przewidywany koniec" : "Koniec (opcjonalnie)"}</label>
-            <input
-              type="date"
-              className="sheet-input"
-              id="period-end"
-              value={periodEnd}
-              min={periodStart || undefined}
-              onChange={(e) => setPeriodEnd(e.target.value)}
-            />
-            {sheet === "log-period" && periodStart && periodEnd && periodEnd >= periodStart && (
+      {sheet === "log-period" && (
+        <GlassDialog label="Zanotuj okres" onClose={() => setSheet(null)}>
+          <div className="sheet-head">
+            <b>Zanotuj okres</b>
+            <button className="icon-btn" onClick={() => setSheet(null)} aria-label="Zamknij"><Icon name="x" size={18} /></button>
+          </div>
+          <PeriodPicker start={periodStart} end={periodEnd} today={today} onChange={(value) => { changePeriodStart(value); setPeriodErr(""); }} />
+          {periodStart && (
+            <>
               <p className="period-summary"><strong>{dayMonthPL(periodStart)} – {dayMonthPL(periodEnd)} · {daysBetween(periodStart, periodEnd) + 1} dni</strong><span>Domyślna długość: {defaultPeriodLength} dni</span></p>
-            )}
-            {periodErr && <div className="error mt">{periodErr}</div>}
-            <button className="btn block mt" disabled={periodSaving} onClick={savePeriod}>
-              {periodSaving ? "Zapisywanie…" : periodId ? "Zapisz zmiany" : sheet === "log-period" ? "Zapisz okres" : "Dodaj okres"}
-            </button>
-            {periodId && (
-              <button className="btn ghost block danger mt" onClick={deletePeriod}>
-                Usuń ten okres
-              </button>
-            )}
+              <label className="sheet-lbl" htmlFor="period-end">Koniec (opcjonalna zmiana)</label>
+              <input type="date" className="sheet-input" id="period-end" value={periodEnd} min={periodStart} onChange={(e) => setPeriodEnd(e.target.value || addDays(periodStart, defaultPeriodLength - 1))} />
+            </>
+          )}
+          {periodErr && <div className="error mt">{periodErr}</div>}
+          <button className="btn block mt" disabled={periodSaving || !periodStart} onClick={savePeriod}>{periodSaving ? "Zapisywanie…" : "Zapisz okres"}</button>
         </GlassDialog>
       )}
     </div>
