@@ -545,6 +545,7 @@ export default function JournalPage() {
                 key={m.key}
                 type="button"
                 className={`mood-opt ${form.moods.includes(m.key) ? "on" : ""}`}
+                aria-pressed={form.moods.includes(m.key)}
                 onClick={() => toggleMood(m.key)}
               >
                 <span className="mo-label">{m.label}</span>
@@ -560,7 +561,7 @@ export default function JournalPage() {
             </span>
             <b>Objawy</b>
           </div>
-          <div className="symptoms-grid">
+          <div className="symptoms-grid symptom-options">
             {symptomsToShow.map((s) => (
               <button
                 key={s}
@@ -568,6 +569,7 @@ export default function JournalPage() {
                 className={`symptom-chip ${
                   form.symptoms.includes(s) ? "on" : ""
                 }`}
+                aria-pressed={form.symptoms.includes(s)}
                 onClick={() => toggleSymptom(s)}
               >
                 {s}
