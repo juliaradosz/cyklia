@@ -3334,9 +3334,11 @@ select {
   margin-top: 2px;
 }
 .ds-bubbles {
-  display: flex;
-  gap: 46px;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 380px;
 }
 .ds-bubble {
   display: flex;
