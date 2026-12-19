@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useCalendar } from "../hooks.js";
 import { useAuth } from "../api/auth.jsx";
 import { api } from "../api/client.js";
 import {
   todayISO,
+  nowHM,
   parseISO,
   iso,
   addDays,
@@ -14,7 +15,6 @@ import {
 } from "../utils.js";
 import Icon from "../components/Icon.jsx";
 import { GlassDialog, useDialog } from "../components/GlassDialog.jsx";
-import { saveCalState, takeCalState, clearCalState } from "../calstate.js";
 
 const DOW = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
 const MONTHS = [
@@ -46,7 +46,12 @@ export default function CalendarPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const today = todayISO();
-  const t = parseISO(today);
+  const [params] = useSearchParams();
+  const focusDate = params.get("date");
+  const validFocus = focusDate && /^\d{4}-\d{2}-\d{2}$/.test(focusDate) &&
+    iso(parseISO(focusDate)) === focusDate &&
+    Math.abs(parseISO(focusDate).getFullYear() - new Date().getFullYear()) <= 100;
+  const t = parseISO(validFocus ? focusDate : today);
   const [view, setView] = useState("month");
   const [anchor, setAnchor] = useState({ y: t.getFullYear(), m: t.getMonth() });
   const [year, setYear] = useState(t.getFullYear());
@@ -56,21 +61,12 @@ export default function CalendarPage() {
   const [selected, setSelected] = useState(null);
   const [entry, setEntry] = useState(null);
   const [selStatus, setSelStatus] = useState(null);
-  const [pillTime, setPillTime] = useState("12:00");
+  const [pillTime, setPillTime] = useState(nowHM);
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef(null);
-  const restoreScrollRef = useRef(null);
-  const leavingToJournalRef = useRef(false);
-
-  useEffect(() => {
-    return () => {
-      // Opuszczając kalendarz w dowolne inne miejsce (poza przejściem do
-      // dziennika) czyścimy zapisany stan — kolejne otwarcie zaczyna od dziś.
-      if (!leavingToJournalRef.current) {
-        clearCalState();
-      }
-    };
-  }, []);
+  // Keep the visible month independent of calendar-data refreshes.
+  const visibleMonthRef = useRef(anchor);
+  const oldestMonthRef = useRef(null);
 
   useEffect(() => {
     Promise.all([
@@ -95,7 +91,15 @@ export default function CalendarPage() {
         start = new Date(minStart.getFullYear(), minStart.getMonth(), 1);
       }
     }
-    const end = new Date(now.getFullYear(), now.getMonth() + 18, 1);
+    const requested = new Date(anchor.y, anchor.m, 1);
+    if (requested < start) start = requested;
+    // Do not remove months from the top after a period is edited/deleted.
+    if (oldestMonthRef.current && oldestMonthRef.current < start) start = oldestMonthRef.current;
+    oldestMonthRef.current = start;
+    const end = new Date(Math.max(
+      new Date(now.getFullYear(), now.getMonth() + 18, 1).getTime(),
+      requested.getTime(),
+    ));
     const out = [];
     const cur = new Date(start);
     while (cur <= end) {
@@ -103,39 +107,39 @@ export default function CalendarPage() {
       cur.setMonth(cur.getMonth() + 1);
     }
     return out;
-  }, [cycles]);
+  }, [cycles, anchor.y, anchor.m]);
 
-  useEffect(() => {
+  const firstMonth = monthList[0];
+  const firstMonthKey = `${firstMonth.y}-${firstMonth.m}`;
+  useLayoutEffect(() => {
     if (view !== "month") return;
     const el = scrollRef.current;
     if (!el) return;
-    const target = document.getElementById(`cal-month-${anchor.y}-${anchor.m}`);
+    const { y, m } = visibleMonthRef.current;
+    const target = document.getElementById(`cal-month-${y}-${m}`);
     if (target) {
-      el.scrollTo({ top: Math.max(0, target.offsetTop), behavior: "auto" });
+      el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top;
     }
-  }, [view, anchor.y, anchor.m, data]);
+  }, [view, anchor.y, anchor.m, firstMonthKey]);
 
-  useEffect(() => {
-    const saved = takeCalState();
-    if (!saved) return;
-    if (saved.view) setView(saved.view);
-    if (saved.anchor) setAnchor(saved.anchor);
-    if (saved.year) setYear(saved.year);
-    if (typeof saved.scrollTop === "number") restoreScrollRef.current = saved.scrollTop;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const saved = restoreScrollRef.current;
-    if (saved == null) return;
-    const el =
-      view === "month"
-        ? scrollRef.current
-        : document.querySelector(".cal-year-wrap");
+  function rememberVisibleMonth() {
+    const el = scrollRef.current;
     if (!el) return;
-    el.scrollTop = saved;
-    restoreScrollRef.current = null;
-  }, [view, data]);
+    const top = el.getBoundingClientRect().top;
+    let nearest = null;
+    let distance = Infinity;
+    for (const month of el.children) {
+      const d = Math.abs(month.getBoundingClientRect().top - top);
+      if (d < distance) {
+        nearest = month;
+        distance = d;
+      } else if (nearest) break;
+    }
+    if (nearest) {
+      const [, , y, m] = nearest.id.split("-");
+      visibleMonthRef.current = { y: Number(y), m: Number(m) };
+    }
+  }
 
   const periodDays = useMemo(
     () =>
@@ -233,7 +237,7 @@ export default function CalendarPage() {
 
   function openDay(day) {
     setSelected(day);
-    setPillTime(user?.pill_time || "12:00");
+    setPillTime(nowHM());
     setEntry(null);
     setSelStatus(null);
     api(`/entries/${day}`)
@@ -252,19 +256,7 @@ export default function CalendarPage() {
 
   function goAddSymptoms() {
     if (!selected) return;
-    leavingToJournalRef.current = true;
-    saveCalState({
-      view,
-      anchor,
-      year,
-      scrollTop:
-        view === "month"
-          ? scrollRef.current?.scrollTop ?? 0
-          : document.querySelector(".cal-year-wrap")?.scrollTop ?? 0,
-    });
-    const q = new URLSearchParams();
-    if (selected !== today) q.set("date", selected);
-    q.set("return", "kalendarz");
+    const q = new URLSearchParams({ date: selected, return: "kalendarz" });
     navigate(`/dziennik?${q.toString()}`);
   }
 
@@ -445,7 +437,7 @@ export default function CalendarPage() {
       </div>
 
       {view === "month" ? (
-        <div className="cal-scroll" ref={scrollRef}>
+        <div className="cal-scroll" ref={scrollRef} onScroll={rememberVisibleMonth}>
           {monthList.map((mn) => {
             const cells = monthCells(mn.y, mn.m);
             return (
@@ -516,6 +508,7 @@ export default function CalendarPage() {
                   key={i}
                   className="cal-year-month"
                   onClick={() => {
+                    visibleMonthRef.current = { y: year, m: i };
                     setAnchor({ y: year, m: i });
                     setView("month");
                   }}
@@ -624,23 +617,21 @@ export default function CalendarPage() {
             </div>
             {!patchMode && onPills && selStatus && (
               <div className="sheet-pill">
-                <div className="sr-label" style={{ textAlign: "left" }}>
-                  Tabletka antykoncepcyjna
-                </div>
                 {selStatus.taken ? (
                   <>
                     <div className="sr-value" style={{ textAlign: "left" }}>
-                      {selStatus.kind === "placebo" ? "Placebo" : "Tabletka aktywna"} · {selStatus.taken_at}
+                      {selStatus.kind === "placebo" ? "Placebo przyjęte" : "Tabletka przyjęta"}
                     </div>
+                    <div className="sheet-lbl">Godzina: {selStatus.taken_at}</div>
                     <button className="sheet-btn soft" onClick={unmarkPill} disabled={busy}><Icon name="trash" size={16}/> Cofnij zapis</button>
                   </>
                 ) : selected > today ? (
                   <div className="sr-value">Przyszły dzień – zapis jest możliwy po przyjęciu tabletki.</div>
                 ) : (
                   <>
-                    <div className="sr-value" style={{ textAlign: "left" }}>{selStatus.in_break ? "Planowana przerwa / placebo" : "Planowana tabletka aktywna"}</div>
-                    <label className="sheet-lbl">Godzina przyjęcia</label>
-                    <input type="time" className="sheet-input" value={pillTime} onChange={e => setPillTime(e.target.value)}/>
+                    <div className="sr-value" style={{ textAlign: "left" }}>Tabletka niezanotowana</div>
+                    <label className="sheet-lbl" htmlFor="calendar-pill-time">Godzina przyjęcia</label>
+                    <input id="calendar-pill-time" type="time" className="sheet-input calendar-pill-time" value={pillTime} onChange={e => setPillTime(e.target.value)}/>
                     <div className="sheet-actions">
                       <button className="sheet-btn soft" disabled={busy} onClick={async () => {
                         if (!selStatus.in_break || await confirm("Zapisać faktyczne przyjęcie tabletki aktywnej? Aplikacja przeliczy prognozę harmonogramu. To nie jest zalecenie zmiany dawkowania.")) markPill("active");

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client.js";
 import { useCalendar } from "../hooks.js";
@@ -18,7 +18,6 @@ import {
 } from "../utils.js";
 import Icon from "../components/Icon.jsx";
 import { GlassDialog } from "../components/GlassDialog.jsx";
-import { clearCalState } from "../calstate.js";
 
 const EMPTY = {
   temperature: "",
@@ -81,7 +80,6 @@ export default function JournalPage() {
   const [pillTimeInput, setPillTimeInput] = useState(nowHM());
   const [cycles, setCycles] = useState([]);
   const { data: cal } = useCalendar();
-  const goBackToCalendarRef = useRef(false);
   const [feel, setFeel] = useState(null);
   const [ai, setAi] = useState(null);
   const [aiBusy, setAiBusy] = useState(false);
@@ -102,16 +100,6 @@ export default function JournalPage() {
   }, [date]);
 
   useEffect(() => {
-    return () => {
-      // Jeśli wracamy do kalendarza, zostaw zapisany stan; w przeciwnym
-      // razie wyczyść go, żeby kalendarz otwierał się zawsze na dziś.
-      if (!goBackToCalendarRef.current) {
-        clearCalState();
-      }
-    };
-  }, []);
-
-  useEffect(() => {
     api("/cycles")
       .then(setCycles)
       .catch(() => setCycles([]));
@@ -128,7 +116,10 @@ export default function JournalPage() {
 
   async function loadEntry(day) {
     setDate(day);
-    setParams(day === today ? {} : { date: day }, { replace: true });
+    const next = new URLSearchParams(params);
+    if (day === today && returnTo !== "kalendarz") next.delete("date");
+    else next.set("date", day);
+    setParams(next, { replace: true });
     try {
       const e = await api(`/entries/${day}`);
       if (e) {
@@ -265,10 +256,7 @@ export default function JournalPage() {
       setTimeout(() => setSaved(false), 2200);
       await loadList();
       if (returnTo === "kalendarz") {
-        goBackToCalendarRef.current = true;
-        navigate("/kalendarz");
-      } else {
-        navigate("/");
+        navigate(`/kalendarz?date=${encodeURIComponent(date)}`, { replace: true });
       }
     } finally {
       setBusy(false);
