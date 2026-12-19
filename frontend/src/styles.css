@@ -4234,27 +4234,29 @@ select {
 .period-picker-day:disabled:not(.in-range) { opacity: .48; }
 .period-picker-day:focus-visible { outline: 2px solid #a22d5e; }
 
-/* Spójne, kompaktowe opcje samopoczucia i objawów. */
+/* Małe etykiety, wspólny krój i grubość dla wszystkich opcji dziennika. */
 .j-section .mood-grid,
-.j-section .symptom-options {
-  display: grid;
-  gap: 6px;
-  grid-auto-rows: 1fr;
+.j-section .symptoms-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: flex-start;
 }
-.j-section .mood-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.j-section .symptom-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .j-section .mood-opt,
-.j-section .symptom-options .symptom-chip {
+.j-section .symptom-chip {
+  flex: 0 0 auto;
   min-width: 0;
-  min-height: 36px;
-  padding: 6px 5px;
-  border: 1px solid rgba(255, 255, 255, .6);
-  border-radius: 11px;
-  background: rgba(255, 255, 255, .65);
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid rgba(255, 255, 255, .72);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .72);
   color: #38252f;
-  font-size: 11.5px;
+  font-family: inherit;
+  font-size: 12px;
   font-weight: 500;
-  line-height: 1.3;
+  line-height: 1.25;
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -4264,7 +4266,7 @@ select {
   color: inherit;
 }
 .j-section .mood-opt.on,
-.j-section .symptom-options .symptom-chip.on {
+.j-section .symptom-chip.on {
   background: #ffe1ed;
   border-color: #cb497b;
   color: #84264c;
@@ -4272,14 +4274,27 @@ select {
   font-weight: 500;
 }
 .j-section .mood-opt:focus-visible,
-.j-section .symptom-options .symptom-chip:focus-visible {
+.j-section .symptom-chip:focus-visible {
   outline: 2px solid #a82f5d;
   outline-offset: 2px;
 }
-@media (max-width: 360px) {
-  .j-section .mood-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .j-section .symptom-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Wąskie pole godziny również w mobilnym Safari. */
+.glass-dialog .calendar-pill-time {
+  display: block;
+  align-self: flex-start;
+  box-sizing: border-box;
+  width: 132px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 9px;
 }
+.calendar-pill-time::-webkit-date-and-time-value {
+  text-align: left;
+  min-width: 0;
+}
+.calendar-pill-time::-webkit-datetime-edit { padding: 0; }
 
 /* Okno wybranego dnia: lżejsze szkło, bez zmiany pozostałych dialogów. */
 .sheet.glass-dialog.calendar-dialog {

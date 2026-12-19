@@ -14,7 +14,7 @@ import { api } from "../api/client.js";
 import { useEffect, useRef, useState } from "react";
 import PeriodPicker from "../components/PeriodPicker.jsx";
 import Icon from "../components/Icon.jsx";
-import { GlassDialog, useDialog } from "../components/GlassDialog.jsx";
+import { GlassDialog } from "../components/GlassDialog.jsx";
 
 const SEX_ACT = [
   "Dzień bez seksu",
@@ -32,7 +32,6 @@ const LIBIDO_ACT = ["Wysokie libido", "Średnie libido", "Niskie libido"];
 
 export default function Dashboard() {
   const { data, reload } = useCalendar();
-  const { confirm } = useDialog();
   const navigate = useNavigate();
   const [entry, setEntry] = useState(null);
   const [cycles, setCycles] = useState([]);
@@ -317,20 +316,13 @@ export default function Dashboard() {
     }
   }
 
-  async function logPill(newPack = false) {
-    if (
-      newPack &&
-      !(await confirm(
-        "Czy faktycznie rozpoczęłaś nowy blister? Aplikacja przeliczy prognozę harmonogramu."
-      ))
-    )
-      return;
+  async function logPill() {
     setPillErr("");
     setBusy(true);
     try {
       const pl = await api("/pills/log", {
         method: "POST",
-        body: { date: today, time: editTime ? pillTimeInput : nowHM(), kind: "active", schedule_action: newPack ? "restart" : "auto" },
+        body: { date: today, time: editTime ? pillTimeInput : nowHM(), kind: "active", schedule_action: "auto" },
       });
       setPillLog(pl);
       setEditTime(false);
@@ -526,7 +518,7 @@ export default function Dashboard() {
                 Cofnij
               </button>
             ) : pillLog.needs_log ? (
-              <button className="btn small dp-take" disabled={busy} onClick={() => logPill(false)}>
+              <button className="btn small dp-take" disabled={busy} onClick={logPill}>
                 <Icon name="check" size={16} /> Wzięłam
               </button>
             ) : null}
@@ -556,15 +548,6 @@ export default function Dashboard() {
                   Wzięłam o innej godzinie
                 </button>
               )}
-            </div>
-          )}
-
-          {!pillLog.taken && pillLog.in_break && (
-            <div className="dp-extra">
-              <button className="dp-link" onClick={() => navigate("/kalendarz")}>Zanotuj aktywną tabletkę lub placebo w kalendarzu</button>
-              <button className="dp-link" disabled={busy} onClick={() => logPill(true)}>
-                Zanotuj rozpoczęcie nowego blistra
-              </button>
             </div>
           )}
 
