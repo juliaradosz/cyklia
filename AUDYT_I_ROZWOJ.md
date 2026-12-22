@@ -35,3 +35,9 @@
 ## Wdrożenie
 
 Na PythonAnywhere: `cd ~/cyklia && git pull --ff-only origin main`, następnie Web → Reload. Skompilowany frontend jest dołączony do repozytorium przez CI. Przed aktualizacją produkcji warto wykonać kopię bazy SQLite.
+
+
+## Wynik CI i bezpieczeństwo zależności
+
+- GitHub Actions: pełne testy backendu, testy JS, kompilacja PWA i zapis zmian zakończone sukcesem (run 51194365450).
+- npm zgłosił 15 podatności w drzewie zależności: 1 niską, 8 umiarkowanych, 4 wysokie i 2 krytyczne. Nie przesądza to o dostępności podatności w produkcyjnym frontendzie. Priorytet P0: przeanalizować `npm audit`, aktualizować zależności etapami i powtórzyć testy; nie uruchamiać automatycznie wymuszonej aktualizacji.
