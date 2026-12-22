@@ -483,53 +483,38 @@ def create_app():
         except ValueError:
             return jsonify({"error": "Nieprawidłowa data"}), 400
         existing = db.query_one(
-            "SELECT id FROM entries WHERE user_id = ? AND date = ?", (user_id, day)
+            "SELECT * FROM entries WHERE user_id = ? AND date = ?", (user_id, day)
         )
-        vals = {
-            "temperature": data.get("temperature"),
-            "mood": data.get("mood"),
-            "symptoms": _to_json_list(data.get("symptoms")),
-            "notes": data.get("notes"),
-            "water": data.get("water"),
-            "sleep": data.get("sleep"),
-            "activity": data.get("activity"),
-            "libido": data.get("libido"),
-            "stress": data.get("stress"),
-            "mucus": data.get("mucus"),
-            "weight": data.get("weight"),
-            "steps": data.get("steps"),
-            "sleep_quality": data.get("sleep_quality"),
-            "sex": _to_json_list(data.get("sex")) if data.get("sex") is not None else None,
-            "bleeding": _to_json_list(data.get("bleeding")) if data.get("bleeding") is not None else None,
-            "digestive": _to_json_list(data.get("digestive")) if data.get("digestive") is not None else None,
-        }
+        score = data.get("stress_score")
+        if score is not None and (type(score) is not int or not 0 <= score <= 100):
+            return jsonify({"error": "Wynik stresu musi być liczbą całkowitą od 0 do 100."}), 400
+        sleep = data.get("sleep")
+        if sleep is not None and (type(sleep) not in (int, float) or not 0 <= sleep <= 24):
+            return jsonify({"error": "Czas snu musi mieścić się w zakresie 0–24 godzin."}), 400
+
+        # Nie usuwaj innych obserwacji, gdy ekran główny zapisuje tylko seks/libido.
+        scalar_fields = (
+            "temperature", "mood", "notes", "water", "sleep", "activity",
+            "libido", "stress", "stress_score", "mucus", "weight", "steps", "sleep_quality",
+        )
+        saved = existing or {}
+        vals = {key: data.get(key, saved.get(key)) for key in scalar_fields}
+        for key in ("symptoms", "sex", "bleeding", "digestive"):
+            if key in data:
+                vals[key] = _to_json_list(data[key]) if data[key] is not None or key == "symptoms" else None
+            else:
+                vals[key] = saved.get(key, "[]" if key == "symptoms" else None)
+
+        # Nazwy kolumn pochodzą wyłącznie ze stałej listy powyżej.
         if existing:
-            db.execute(
-                "UPDATE entries SET temperature=?, mood=?, symptoms=?, notes=?, "
-                "water=?, sleep=?, activity=?, libido=?, stress=?, mucus=?, weight=?, "
-                "steps=?, sleep_quality=?, sex=?, bleeding=?, digestive=? "
-                "WHERE id=?",
-                (
-                    vals["temperature"], vals["mood"], vals["symptoms"], vals["notes"],
-                    vals["water"], vals["sleep"], vals["activity"], vals["libido"],
-                    vals["stress"], vals["mucus"], vals["weight"], vals["steps"],
-                    vals["sleep_quality"], vals["sex"], vals["bleeding"], vals["digestive"],
-                    existing["id"],
-                ),
-            )
+            assignments = ", ".join(f"{key}=?" for key in vals)
+            db.execute(f"UPDATE entries SET {assignments} WHERE id=?", (*vals.values(), existing["id"]))
         else:
+            columns = ", ".join(vals)
+            placeholders = ", ".join("?" for _ in vals)
             db.execute(
-                "INSERT INTO entries (user_id, date, temperature, mood, symptoms, notes, "
-                "water, sleep, activity, libido, stress, mucus, weight, steps, sleep_quality, sex, "
-                "bleeding, digestive) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    user_id, day, vals["temperature"], vals["mood"], vals["symptoms"],
-                    vals["notes"], vals["water"], vals["sleep"], vals["activity"],
-                    vals["libido"], vals["stress"], vals["mucus"], vals["weight"],
-                    vals["steps"], vals["sleep_quality"], vals["sex"],
-                    vals["bleeding"], vals["digestive"],
-                ),
+                f"INSERT INTO entries (user_id, date, {columns}) VALUES (?, ?, {placeholders})",
+                (user_id, day, *vals.values()),
             )
         return jsonify(db.query_one("SELECT * FROM entries WHERE user_id = ? AND date = ?", (user_id, day)))
 
@@ -790,7 +775,7 @@ def create_app():
             {
                 "phase": ph,
                 "count": agg[ph]["count"],
-                "sleep": round(sum(agg[ph]["sleep"]) / len(agg[ph]["sleep"]), 1) if agg[ph]["sleep"] else None,
+                "sleep": round(sum(agg[ph]["sleep"]) / len(agg[ph]["sleep"]), 4) if agg[ph]["sleep"] else None,
                 "steps": round(sum(agg[ph]["steps"]) / len(agg[ph]["steps"])) if agg[ph]["steps"] else None,
                 "activity": round(sum(agg[ph]["activity"]) / len(agg[ph]["activity"])) if agg[ph]["activity"] else None,
             }
@@ -810,7 +795,7 @@ def create_app():
             "moods": moods,
             "symptoms": symptoms,
             "entry_count": len(entries),
-            "average_sleep": round(sum(sleeps) / len(sleeps), 1) if sleeps else None,
+            "average_sleep": round(sum(sleeps) / len(sleeps), 4) if sleeps else None,
             "average_activity": round(sum(activities) / len(activities), 1) if activities else None,
             "total_steps": sum(steps_list),
             "phases": phases,

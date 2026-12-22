@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS entries (
     activity INTEGER,
     libido TEXT,
     stress INTEGER,
+    stress_score INTEGER CHECK (stress_score BETWEEN 0 AND 100),
     mucus TEXT,
     weight REAL,
     steps INTEGER,
@@ -235,6 +236,7 @@ MIGRATIONS = [
     # rozszerzone pola dziennika (entries)
     ("ALTER TABLE entries ADD COLUMN libido TEXT", "libido"),
     ("ALTER TABLE entries ADD COLUMN stress INTEGER", "stress"),
+    ("ALTER TABLE entries ADD COLUMN stress_score INTEGER CHECK (stress_score BETWEEN 0 AND 100)", "stress_score"),
     ("ALTER TABLE entries ADD COLUMN mucus TEXT", "mucus"),
     ("ALTER TABLE entries ADD COLUMN weight REAL", "weight"),
     ("ALTER TABLE entries ADD COLUMN steps INTEGER", "steps"),
@@ -293,7 +295,7 @@ def migrate(conn=None):
             cols_set = pcols
         elif col in USER_COLS:
             cols_set = cols
-        elif col in {"libido", "stress", "mucus", "weight", "steps", "sleep_quality", "sex", "bleeding", "digestive"}:
+        elif col in {"libido", "stress", "stress_score", "mucus", "weight", "steps", "sleep_quality", "sex", "bleeding", "digestive"}:
             cols_set = ecols
         elif col == "session_id":
             cols_set = mcols
