@@ -111,8 +111,9 @@ export default function CalendarPage() {
 
   const firstMonth = monthList[0];
   const firstMonthKey = `${firstMonth.y}-${firstMonth.m}`;
+  const calendarReady = Boolean(data);
   useLayoutEffect(() => {
-    if (view !== "month") return;
+    if (!calendarReady || view !== "month") return;
     const el = scrollRef.current;
     if (!el) return;
     const { y, m } = visibleMonthRef.current;
@@ -120,7 +121,7 @@ export default function CalendarPage() {
     if (target) {
       el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top;
     }
-  }, [view, anchor.y, anchor.m, firstMonthKey]);
+  }, [calendarReady, view, anchor.y, anchor.m, firstMonthKey]);
 
   function rememberVisibleMonth() {
     const el = scrollRef.current;
