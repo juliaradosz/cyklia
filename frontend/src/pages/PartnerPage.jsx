@@ -33,11 +33,18 @@ export default function PartnerPage() {
     };
   }, [token]);
 
-  async function submitQuiz(answers) {
+  async function loadQuiz(topic) {
+    const r = await fetch(`/api/p/${encodeURIComponent(token)}/quiz?topic=${encodeURIComponent(topic)}`, { cache: "no-store" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Nie udało się wczytać quizu.");
+    return j;
+  }
+
+  async function submitQuiz(answers, topic, date) {
     const r = await fetch(`/api/p/${encodeURIComponent(token)}/quiz`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ answers }),
+      body: JSON.stringify({ answers, topic, date }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "Nie udało się zapisać odpowiedzi.");
@@ -205,6 +212,7 @@ export default function PartnerPage() {
                 ))}
               </div>
             )}
+            <p className="muted" style={{ fontSize: 12 }}>Zapytaj, czego potrzebuje teraz; potrzeby mogą się zmienić.</p>
             {needs.note && <p className="partner-note">„{needs.note}”</p>}
           </div>
         )}
@@ -261,6 +269,7 @@ export default function PartnerPage() {
             meLabel="Ty"
             otherLabel={name}
             waitingText={`Wynik zobaczycie, gdy ${name} też odpowie w aplikacji.`}
+            onLoad={loadQuiz}
             onSubmit={submitQuiz}
           />
         )}

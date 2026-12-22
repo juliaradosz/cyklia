@@ -141,15 +141,83 @@ QUIZ_TOPICS = [
 ]
 
 
-def quiz_for(day):
-    """Quiz na dany dzień (date) — codziennie inny temat."""
-    t = QUIZ_TOPICS[day.toordinal() % len(QUIZ_TOPICS)]
-    return {
-        "date": day.isoformat(),
-        "topic": t["topic"],
-        "emoji": t["emoji"],
-        "questions": t["questions"],
-    }
+# Existing question indices remain stable for legacy daily answers.
+_PERSON_QUESTIONS = {"Kto częściej zmywa?", "Kto pierwszy napisał lub zagadał?", "Masaż — kto komu częściej?"}
+TOPIC_IDS = ["travel", "food", "romance", "home", "future", "fun", "memories",
+             "communication", "wellbeing", "closeness", "money", "imagination"]
+
+
+def topic(name, emoji, *questions):
+    return {"topic": name, "emoji": emoji, "questions": [
+        {"q": text, "options": list(options)} for text, *options in questions
+    ]}
+
+
+EXTRA_TOPICS = {
+    "desire-v1": topic("Libido i potrzeby", "💗",
+        ("Jak najłatwiej rozmawia Ci się o ochocie na bliskość?", "Wprost", "Delikatnie, bez pośpiechu", "W wiadomości", "Zależy od dnia"),
+        ("Co pomaga Ci czuć się swobodnie w bliskości?", "Poczucie bezpieczeństwa", "Spokojny czas razem", "Brak oczekiwań", "Otwarta rozmowa"),
+        ("Gdy nasze potrzeby się różnią, czego potrzebujesz?", "Rozmowy bez nacisku", "Chwili dla siebie", "Czułości bez oczekiwań", "Powrotu do tematu później"),
+        ("Jak wolisz dawać znać, że nie masz ochoty na bliskość?", "Wprost", "Krótko i spokojnie", "W wiadomości", "Chcę to jeszcze ustalić"),
+        ("Jakiego tematu o bliskości chcesz więcej w rozmowach?", "Granice", "Potrzeby i zmiany", "Czułość na co dzień", "Poczucie bezpieczeństwa")),
+    "support-v1": topic("Wsparcie w trudnym dniu", "🌿",
+        ("Co najbardziej pomaga Ci, kiedy masz mało energii?", "Praktyczna pomoc", "Spokój", "Wysłuchanie", "Ciepły gest"),
+        ("Jak chcesz, by druga osoba pytała o Twój nastrój?", "Wprost", "Delikatnie", "W wiadomości", "Wolę samodzielnie zacząć rozmowę"),
+        ("Co jest dla Ciebie ważne po nieporozumieniu?", "Przeprosiny", "Zrozumienie przyczyny", "Czas na uspokojenie", "Konkretny plan na przyszłość"),
+        ("Jakiego wsparcia przy obowiązkach najbardziej potrzebujesz?", "Wspólnego planu", "Podziału zadań", "Inicjatywy drugiej osoby", "Elastyczności")),
+    "trust-v1": topic("Zaufanie i granice", "🤝",
+        ("Co daje Ci poczucie zaufania?", "Szczerość", "Dotrzymywanie słowa", "Szacunek do prywatności", "Bycie obok w trudnych chwilach"),
+        ("Jak wolisz omawiać granice?", "Na spokojnie wcześniej", "Gdy pojawia się sytuacja", "Najpierw na piśmie", "Małymi krokami"),
+        ("Jak najlepiej odpoczywasz od kontaktu z innymi?", "Samotny spacer", "Czas z książką lub hobby", "Cisza w domu", "Nie potrzebuję wiele samotności"),
+        ("Co jest najlepszą reakcją na odmowę?", "Przyjąć ją bez nacisku", "Zapytać, czy potrzeba przestrzeni", "Zmienić plan", "Wrócić do rozmowy, jeśli druga osoba chce")),
+    "dates-v1": topic("Randki i małe przygody", "✨",
+        ("Jaką randkę chcesz zaplanować w najbliższym miesiącu?", "Piknik lub spacer", "Kolację i rozmowę", "Warsztaty lub nowe hobby", "Wieczór w domu"),
+        ("Co sprawia, że wspólny czas jest wyjątkowy?", "Brak telefonów", "Nowe doświadczenie", "Spokojne rozmowy", "Śmiech"),
+        ("Co lubisz w niespodziankach?", "Małe spontaniczne gesty", "Plan przygotowany wcześniej", "Wspólny wybór", "Wolę bez niespodzianek"),
+        ("Ile planowania wolisz?", "Wszystko wcześniej", "Jeden główny punkt", "Pełny spontan", "Zależy od energii")),
+    "growth-v1": topic("Marzenia i rozwój", "🌱",
+        ("Czego najchętniej nauczyłabyś/nauczyłbyś się razem?", "Gotowania", "Języka", "Nowej aktywności", "Kreatywnego hobby"),
+        ("Co najbardziej cenisz w rozwoju związku?", "Czas na rozmowę", "Wspólne cele", "Niezależność", "Nowe doświadczenia"),
+        ("Jak wolisz świętować małe sukcesy?", "Wspólnym posiłkiem", "Miłym słowem", "Wyjściem", "Spokojnym wieczorem"),
+        ("Co chcielibyście częściej robić razem?", "Odpoczywać", "Planować przyszłość", "Poznawać nowe miejsca", "Rozmawiać bez pośpiechu")),
+    "team-v1": topic("Jesteśmy zespołem", "🏡",
+        ("Kto częściej proponuje wspólne wyjście?", "Ja", "Druga osoba", "Oboje podobnie"),
+        ("Kto częściej pamięta o drobnych sprawach do załatwienia?", "Ja", "Druga osoba", "Oboje podobnie"),
+        ("Jak najlepiej podzielić obowiązki?", "Stała lista", "Według dostępnego czasu", "Według preferencji", "Ustalamy na bieżąco"),
+        ("Co pomaga wam działać razem?", "Jasny plan", "Wzajemne przypominanie", "Elastyczność", "Czas na własne zadania")),
+}
+_PERSON_QUESTIONS.update(q["q"] for q in EXTRA_TOPICS["team-v1"]["questions"][:2])
+TOPICS = dict(zip(TOPIC_IDS, QUIZ_TOPICS))
+TOPICS.update(EXTRA_TOPICS)
+
+
+def quiz_catalog():
+    return [{"id": key, "topic": t["topic"], "emoji": t["emoji"]} for key, t in TOPICS.items()]
+
+
+def quiz_for(day, topic_id="daily"):
+    """Keep the original daily quiz readable; themed quizzes have separate storage."""
+    t = QUIZ_TOPICS[day.toordinal() % len(QUIZ_TOPICS)] if topic_id == "daily" else TOPICS[topic_id]
+    questions = []
+    for original in t["questions"]:
+        q = dict(original, options=list(original["options"]))
+        if q["q"] in _PERSON_QUESTIONS:
+            q["person"] = True
+        if topic_id != "daily":
+            # Clarify ambiguous historical wording without altering stored option indices.
+            if q["q"] == "Masaż — kto komu częściej?":
+                q["q"] = "Kto częściej proponuje drugiej osobie masaż?"
+                q["options"][:2] = ["Ja", "Druga osoba"]
+            elif q["q"] == "Kto częściej zmywa?":
+                q["q"] = "Kto częściej zajmuje się zmywaniem naczyń?"
+                q["options"][2] = "Oboje podobnie"
+            elif q["q"] == "Kto pierwszy napisał lub zagadał?":
+                q["options"][2] = "Nie pamiętam"
+            q["skip"] = len(q["options"])
+            q["options"].append("Wolę pominąć")
+        questions.append(q)
+    return {"date": day.isoformat(), "topic_id": topic_id,
+            "topic": t["topic"], "emoji": t["emoji"], "questions": questions}
 
 
 def valid_answers(quiz, answers):
@@ -165,28 +233,18 @@ def valid_answers(quiz, answers):
 def quiz_summary(quiz, her, partner):
     """Podsumowanie: ile odpowiedzi zgodnych + lista pytań z oboma odpowiedziami."""
     items = []
-    matches = 0
+    matches = total = 0
     for i, q in enumerate(quiz["questions"]):
-        same = her[i] == partner[i]
-        matches += 1 if same else 0
-        items.append({
-            "q": q["q"],
-            "her": q["options"][her[i]],
-            "partner": q["options"][partner[i]],
-            "match": same,
-        })
-    total = len(items)
-    pct = round(matches * 100 / total) if total else 0
-    if pct == 100:
-        verdict = "Pełna zgodność! Czytacie sobie w myślach 💞"
-    elif pct >= 80:
-        verdict = "Prawie jak jedna osoba — świetnie się znacie."
-    elif pct >= 60:
-        verdict = "Sporo wspólnego, a różnice tylko dodają smaku."
-    elif pct >= 40:
-        verdict = "Pół na pół — dobry pretekst do rozmowy przy kolacji."
-    else:
-        verdict = "Przeciwieństwa się przyciągają! Porozmawiajcie o różnicach — może być zabawnie."
+        a, b = her[i], partner[i]
+        skipped = q.get("skip") in (a, b)
+        # 0 = self, 1 = other. Partner's perspective is reversed.
+        same = None if skipped else (a == (1 - b if q.get("person") and b < 2 else b))
+        total += same is not None
+        matches += same is True
+        items.append({"q": q["q"], "her": q["options"][a], "partner": q["options"][b],
+                      "match": same, "person": bool(q.get("person"))})
+    pct = round(matches * 100 / total) if total else None
+    verdict = "To punkt wyjścia do rozmowy, nie ocena związku. Różne odpowiedzi są w porządku."
     return {"matches": matches, "total": total, "percent": pct, "verdict": verdict, "items": items}
 
 
@@ -313,11 +371,11 @@ _PHASE_TIPS = {
         ("💬", "Plany razem", "Dobry czas na rozmowy o planach i marzeniach."),
     ],
     "Dni płodne": [
-        ("💌", "Flirt", "Często rośnie ochota na bliskość — komplement i flirt będą mile widziane."),
+        ("💌", "Flirt", "Zapytaj, na co ma dziś ochotę. Faza cyklu nie mówi, czy ktoś chce bliskości."),
         ("✨", "Randka", "Dobry moment na wyjście na miasto we dwoje."),
     ],
     "Owulacja": [
-        ("💌", "Flirt", "Szczyt energii i dobrego nastroju — zaplanuj coś wyjątkowego."),
+        ("💌", "Flirt", "Zaproponuj wspólny plan i zapytaj, czy ma na niego ochotę."),
         ("✨", "Randka", "Dobry moment na wyjście na miasto we dwoje."),
     ],
     "Faza lutealna": [
@@ -379,6 +437,14 @@ NEEDS = [
     {"key": "space", "emoji": "🫧", "label": "Czasu dla siebie"},
     {"key": "shop", "emoji": "🛒", "label": "Zakupów (podpaski, leki)"},
     {"key": "date", "emoji": "💃", "label": "Randki"},
+    {"key": "meal", "emoji": "🍽️", "label": "Wspólnego posiłku"},
+    {"key": "closeness", "emoji": "💗", "label": "Bliskości"},
+    {"key": "affection", "emoji": "🫶", "label": "Czułości bez seksu"},
+    {"key": "intimacy-talk", "emoji": "💬", "label": "Rozmowy o libido i bliskości"},
+    {"key": "no-touch", "emoji": "🌙", "label": "Przestrzeni bez dotyku"},
+    {"key": "no-pressure", "emoji": "🤍", "label": "Bliskości bez presji"},
+    {"key": "listen", "emoji": "👂", "label": "Wysłuchania bez rad"},
+    {"key": "rest", "emoji": "🛋️", "label": "Odpoczynku"},
 ]
 NEED_KEYS = {n["key"] for n in NEEDS}
 

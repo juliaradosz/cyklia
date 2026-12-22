@@ -130,9 +130,9 @@ export const SYMPTOMS = [
   "Opuchnięte piersi",
 ];
 
-export const LIBIDO = ["Niskie", "Średnie", "Wysokie"];
+export const LIBIDO = ["Brak ochoty", "Niskie", "Średnie", "Wysokie", "Bardzo wysokie"];
 
-export const BLEEDING = ["Skąpe", "Średnio obfite", "Skrzepy"];
+export const BLEEDING = ["Skąpe", "Średnio obfite", "Obfite", "Skrzepy"];
 
 export const DIGESTIVE = ["Mdłości", "Wzdęcia", "Zaparcia", "Biegunka"];
 

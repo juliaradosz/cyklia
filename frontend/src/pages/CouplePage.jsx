@@ -57,7 +57,7 @@ export default function CouplePage() {
         <div className="j-section">
           <p className="muted" style={{ marginTop: 0 }}>
             Wyślij partnerowi prywatny link — zobaczy, jak się dziś czujesz, czego
-            potrzebujesz, czy tabletka jest wzięta, i rozwiąże z Tobą quiz.
+            potrzebujesz, i rozwiąże z Tobą quiz. Zakres danych ustawisz w Profilu.
           </p>
           <button className="btn block" onClick={() => navigate("/profil?view=partner")}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
@@ -75,7 +75,7 @@ export default function CouplePage() {
           <b>Czego dziś potrzebuję</b>
         </div>
         <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
-          Zaznacz, a partner zobaczy to w swoim widoku — bez tłumaczenia się.
+          Wybierz do 6 potrzeb na dziś. Partner zobaczy tylko wybrane potrzeby i wiadomość; libido z dziennika pozostaje prywatne. Potrzeba bliskości nie oznacza automatycznej zgody.
         </p>
         <div className="symptoms-grid">
           {data.needs_options.map((n) => (
@@ -117,15 +117,16 @@ export default function CouplePage() {
             ? "Wynik zobaczycie, gdy partner odpowie w swoim widoku."
             : "Wynik zobaczycie, gdy partner odpowie — najpierw utwórz dla niego link."
         }
-        onSubmit={(answers) => api("/couple/quiz", { method: "POST", body: { answers } })}
+        onLoad={(topic) => api(`/couple/quiz?topic=${encodeURIComponent(topic)}`)}
+        onSubmit={(answers, topic, date) => api("/couple/quiz", { method: "POST", body: { answers, topic, date } })}
       />
 
       <DateIdeas
         ideas={data.ideas}
         hint={
           data.phase
-            ? `Dopasowane do fazy: ${data.phase.toLowerCase()}. Partner widzi te same pomysły.`
-            : "Partner widzi te same pomysły."
+            ? `Dopasowane do fazy: ${data.phase.toLowerCase()}. Wybierzcie to, na co oboje macie ochotę.`
+            : "Wybierzcie to, na co oboje macie ochotę."
         }
       />
     </div>

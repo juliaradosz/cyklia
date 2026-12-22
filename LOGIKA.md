@@ -233,12 +233,13 @@ Każde przypomnienie wysyłane **najwyżej raz dziennie** (tabela `notification_
   (`couples.support_tips`: najpierw z dzisiejszych nastrojów/objawów, potem
   z objawów typowych dla tej fazy, potem ogólne dla fazy). Na końcu quiz
   i pomysły na randkę. Nowe linki mają tabletki włączone domyślnie.
-- **Quiz dla par** (`couple_quiz`: user_id, date, role `her`/`partner`, answers):
-  temat zależy od daty (`date.toordinal() % 12` — 12 tematów po 5 pytań),
-  każde odpowiada o sobie. Ona: `GET /api/couple`, `POST /api/couple/quiz`;
-  partner: `POST /api/p/<token>/quiz`. Wynik (ile zgodnych, %, komentarz,
-  lista pytań z obiema odpowiedziami) widać dopiero, gdy odpowiedzą oboje.
-  Odpowiedzi można zmienić tego samego dnia.
+- **Quizy dla par**: 18 tematów dostępnych każdego dnia (12 dotychczasowych i
+  6 nowych), sugerowany temat dnia. Tabela `couple_quiz_topics` ma klucz
+  (user_id, date, topic, role); dawna `couple_quiz` jest zachowana dla starych
+  quizów. GET i POST `/api/couple/quiz` oraz `/api/p/<token>/quiz`;
+  POST przyjmuje topic, date, answers. Porównanie pytań o osobę uwzględnia
+  perspektywę odpowiadającego. Pominięcia nie wchodzą do wyniku. Odpowiedzi
+  widoczne dopiero po ukończeniu przez obie strony. Wynik nie ocenia relacji.
 - **Pomysły na randkę** (`couples.date_ideas`): 28 pomysłów (w domu /
   aktywnie / na mieście), kolejność losowa, ale stała przez dzień; najpierw
   te pasujące do fazy (okres, przerwa, lutealna → w domu; folikularna,
@@ -277,3 +278,7 @@ Każde przypomnienie wysyłane **najwyżej raz dziennie** (tabela `notification_
 - Tabletki: `pill_logs.kind` odróżnia aktywną tabletkę od placebo; `schedule_action` zachowuje zgodność ze starymi wpisami. Placebo nie przesuwa prognozy. Zapis aktywnej w pierwszy dzień przerwy przesuwa prognozę o jeden dzień, a później w przerwie rozpoczyna nową prognozę od wpisanej daty. Wyraźne rozpoczęcie blistra jest osobną akcją. Usunięcie wpisu przelicza prognozę. Nie jest to zalecenie dawkowania.
 - Inspiracje: cztery pozycje wybierane dziennie według rzeczywistych okresów, szacowanej fazy i zapisanych objawów. Przy antykoncepcji nie przypisuje się owulacji. Biblioteka 53 artykułów, w tym 22 nowe z odnośnikami do źródeł.
 - Testy backendu: `cd backend && python -m unittest discover -s tests -v`.
+
+- **2026-12-23** — quizy tematyczne, poprawione porównanie odpowiedzi,
+  nowe potrzeby w sekcji dla par, prywatne libido, obfite krwawienie i
+  poprawka zamknięcia kalendarza; szczegóły recenzji w `AUDYT_I_ROZWOJ.md`.
