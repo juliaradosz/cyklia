@@ -60,7 +60,7 @@ export default function Dashboard() {
     setActiveDay(today);
     setWeekOffset(0);
     setSlideDir("");
-  }, [today, data]);
+  }, [today]);
 
   useEffect(() => {
     let live = true;
@@ -459,7 +459,7 @@ export default function Dashboard() {
             </span>
             Zanotuj okres
           </button>
-          <button className="ds-bubble" onClick={() => navigate("/dziennik")}>
+          <button className="ds-bubble" onClick={() => navigate(`/dziennik?date=${encodeURIComponent(activeDay)}`)}>
             <span className="ds-b-ico">
               <Icon name="flame" size={22} />
             </span>

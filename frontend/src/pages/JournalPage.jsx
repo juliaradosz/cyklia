@@ -4,6 +4,8 @@ import { api } from "../api/client.js";
 import { useCalendar } from "../hooks.js";
 import {
   todayISO,
+  iso,
+  parseISO,
   addDays,
   daysBetween,
   formatPL,
@@ -65,16 +67,21 @@ export default function JournalPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const today = todayISO();
-  const initDate = params.get("date") || today;
+  // The URL is the single source of truth for the selected day.
+  const requestedDate = params.get("date");
+  const date = requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) &&
+    iso(parseISO(requestedDate)) === requestedDate ? requestedDate : today;
   const returnTo = params.get("return");
-  const [date, setDate] = useState(initDate);
   const [form, setForm] = useState(EMPTY);
+  const [loadedDate, setLoadedDate] = useState(null);
+  const [entryError, setEntryError] = useState("");
+  const [retry, setRetry] = useState(0);
   const [entries, setEntries] = useState([]);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showAllSymptoms, setShowAllSymptoms] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [jumpDate, setJumpDate] = useState(today);
+  const [jumpDate, setJumpDate] = useState(date);
   const [pillLog, setPillLog] = useState(null);
   const [patchLog, setPatchLog] = useState(null);
   const [pillTimeInput, setPillTimeInput] = useState(nowHM());
@@ -114,14 +121,22 @@ export default function JournalPage() {
     }
   }
 
-  async function loadEntry(day) {
-    setDate(day);
+  function loadEntry(day) {
+    if (!day || busy) return;
     const next = new URLSearchParams(params);
-    if (day === today && returnTo !== "kalendarz") next.delete("date");
-    else next.set("date", day);
+    next.set("date", day);
     setParams(next, { replace: true });
-    try {
-      const e = await api(`/entries/${day}`);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadedDate(null);
+    setEntryError("");
+    setSaved(false);
+    setJumpDate(date);
+    setPillTimeInput(nowHM());
+    api(`/entries/${date}`).then((e) => {
+      if (cancelled) return;
       if (e) {
         let moods = [];
         if (e.mood) {
@@ -153,24 +168,28 @@ export default function JournalPage() {
       } else {
         setForm(EMPTY);
       }
-    } catch {
-      setForm(EMPTY);
-    }
-  }
+      setLoadedDate(date);
+    }).catch(() => {
+      if (!cancelled) setEntryError("Nie udało się wczytać wpisu.");
+    });
+    return () => { cancelled = true; };
+  }, [date, retry]);
 
   useEffect(() => {
-    if (!cal || !cal.prediction) return;
+    let cancelled = false;
+    setPillLog(null);
+    setPatchLog(null);
+    if (!cal?.prediction) return;
     const isPatch = cal.prediction.method === "patch";
     const q = isPatch ? `/patch/log?date=${date}` : `/pills/log?date=${date}`;
-    api(q)
-      .then((p) => (isPatch ? setPatchLog(p) : setPillLog(p)))
-      .catch(() => (isPatch ? setPatchLog(null) : setPillLog(null)));
+    api(q).then((p) => {
+      if (!cancelled) (isPatch ? setPatchLog : setPillLog)(p);
+    }).catch(() => {});
+    return () => { cancelled = true; };
   }, [cal, date]);
 
   useEffect(() => {
-    loadEntry(initDate);
     loadList();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function toggleSymptom(s) {
@@ -229,6 +248,7 @@ export default function JournalPage() {
 
   async function save(e) {
     e.preventDefault();
+    if (loadedDate !== date || busy) return;
     setBusy(true);
     try {
       await api(`/entries/${date}`, {
@@ -356,7 +376,7 @@ export default function JournalPage() {
   }
 
   return (
-    <div>
+    <div className="journal-page">
       <div className="j-topbar">
         <div className="date-nav">
           <button
@@ -368,7 +388,7 @@ export default function JournalPage() {
           </button>
           <div className="date-nav-mid">
             <div className="date-nav-label">Wpis na</div>
-            <b>{formatPL(date)}</b>
+            <b>{formatPL(date)}{date.slice(0, 4) !== today.slice(0, 4) ? ` ${date.slice(0, 4)}` : ""}</b>
             {date !== today && (
               <button className="date-nav-today" onClick={() => loadEntry(today)}>
                 Dziś
@@ -392,6 +412,13 @@ export default function JournalPage() {
         </button>
       </div>
 
+      {loadedDate !== date ? (
+        <div className="j-section" role="status">
+          {entryError ? (
+            <>{entryError} <button type="button" className="btn small" onClick={() => setRetry((n) => n + 1)}>Spróbuj ponownie</button></>
+          ) : "Ładowanie wpisu…"}
+        </div>
+      ) : (
       <form onSubmit={save}>
         <div className="j-section hint-card">
           <span className="js-ico h-ico">
@@ -663,7 +690,7 @@ export default function JournalPage() {
           </div>
           <div className="vital-grid">
             <div className="vital-field">
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-2)", marginBottom: 6, display: "block" }}>
+              <label className="journal-field-label">
                 Poziom stresu
               </label>
               <select
@@ -681,7 +708,7 @@ export default function JournalPage() {
               </select>
             </div>
             <div className="vital-field">
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-2)", marginBottom: 6, display: "block" }}>
+              <label className="journal-field-label">
                 Woda (szklanki)
               </label>
               <div className="stepper">
@@ -723,7 +750,7 @@ export default function JournalPage() {
           </div>
           <div className="vital-grid">
             <div className="vital-field">
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-2)", marginBottom: 6, display: "block" }}>
+              <label className="journal-field-label">
                 Sen (godziny)
               </label>
               <input
@@ -737,7 +764,7 @@ export default function JournalPage() {
               />
             </div>
             <div className="vital-field">
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-2)", marginBottom: 6, display: "block" }}>
+              <label className="journal-field-label">
                 Jakość snu
               </label>
               <select
@@ -751,7 +778,7 @@ export default function JournalPage() {
               </select>
             </div>
             <div className="vital-field">
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-2)", marginBottom: 6, display: "block" }}>
+              <label className="journal-field-label">
                 Kroki
               </label>
               <input
@@ -764,7 +791,7 @@ export default function JournalPage() {
               />
             </div>
             <div className="vital-field">
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-2)", marginBottom: 6, display: "block" }}>
+              <label className="journal-field-label">
                 Aktywność (min)
               </label>
               <input
@@ -790,7 +817,7 @@ export default function JournalPage() {
           </div>
           <div className="vital-grid">
             <div className="vital-field">
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-2)", marginBottom: 6, display: "block" }}>
+              <label className="journal-field-label">
                 Temperatura bazowa (°C)
               </label>
               <input
@@ -806,7 +833,7 @@ export default function JournalPage() {
               />
             </div>
             <div className="vital-field">
-              <label style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-2)", marginBottom: 6, display: "block" }}>
+              <label className="journal-field-label">
                 Waga (kg)
               </label>
               <input
@@ -833,7 +860,7 @@ export default function JournalPage() {
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
             placeholder="Jak się czujesz? Co Cię cieszyło lub męczyło?"
-            style={{ background: "var(--surface-2)", border: "1px solid var(--line-strong)", borderRadius: 14, padding: 13, width: "100%", minHeight: 84, outline: "none", fontSize: 14 }}
+            className="journal-notes"
           />
         </div>
 
@@ -877,6 +904,7 @@ export default function JournalPage() {
           {saved && <div className="j-saved-note">Wpis zapisany. Dziękuję! 💗</div>}
         </div>
       </form>
+      )}
 
       {showHistory && (
         <GlassDialog label="Zapisane wpisy" onClose={() => setShowHistory(false)}>

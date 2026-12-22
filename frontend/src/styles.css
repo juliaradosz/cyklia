@@ -4234,49 +4234,81 @@ select {
 .period-picker-day:disabled:not(.in-range) { opacity: .48; }
 .period-picker-day:focus-visible { outline: 2px solid #a22d5e; }
 
-/* Małe etykiety, wspólny krój i grubość dla wszystkich opcji dziennika. */
-.j-section .mood-grid,
-.j-section .symptoms-grid {
+/* Jednakowe kompaktowe opcje we wszystkich kategoriach dziennika. */
+.journal-page .j-section { padding: 12px; margin-bottom: 10px; }
+.journal-page .j-sec-head { margin-bottom: 9px; gap: 8px; }
+.journal-page .j-sec-head .js-ico { width: 28px; height: 28px; }
+.journal-page .j-sec-head b { font-size: 14px; }
+.journal-page :is(.mood-grid, .symptoms-grid, .sex-grid, .h-chips) {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
   align-items: flex-start;
 }
-.j-section .mood-opt,
-.j-section .symptom-chip {
+.journal-page :is(.mood-opt, .symptom-chip, .sex-chip, .h-chip) {
   flex: 0 0 auto;
   min-width: 0;
   max-width: 100%;
-  min-height: 30px;
-  padding: 4px 9px;
-  border: 1px solid rgba(255, 255, 255, .72);
-  border-radius: 9px;
-  background: rgba(255, 255, 255, .72);
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid rgba(255,255,255,.72);
+  border-radius: 8px;
+  background: rgba(255,255,255,.75);
   color: #38252f;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.25;
+  font: 500 12px/1.3 var(--font);
   text-align: center;
   overflow-wrap: anywhere;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
-.j-section .mood-opt .mo-label,
-.j-section .mood-opt.on .mo-label {
+.journal-page .mood-opt .mo-label,
+.journal-page .mood-opt.on .mo-label,
+.journal-page .h-chip .h-pct {
   font: inherit;
   color: inherit;
 }
-.j-section .mood-opt.on,
-.j-section .symptom-chip.on {
+.journal-page :is(.mood-opt, .symptom-chip, .sex-chip).on {
   background: #ffe1ed;
   border-color: #cb497b;
   color: #84264c;
   box-shadow: inset 0 0 0 1px #cb497b;
   font-weight: 500;
 }
-.j-section .mood-opt:focus-visible,
-.j-section .symptom-chip:focus-visible {
+.journal-page :is(.mood-opt, .symptom-chip, .sex-chip):focus-visible {
   outline: 2px solid #a82f5d;
   outline-offset: 2px;
+}
+.journal-page .journal-field-label,
+.journal-page .j-sub-label {
+  display: block;
+  margin: 0 0 5px;
+  color: var(--ink-2);
+  font: 500 12px/1.3 var(--font);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.journal-page .j-sub-label { margin-top: 10px; }
+.journal-page .vital-grid { gap: 8px; }
+.journal-page .vital-field :is(input, select),
+.journal-page .journal-notes {
+  border-radius: 9px;
+  padding: 7px 8px;
+  min-width: 0;
+  font: 500 12px/1.3 var(--font);
+}
+.journal-page .stepper { padding: 4px 6px; border-radius: 9px; }
+.journal-page .stepper :is(.st-label, .st-value, .st-btn) {
+  font: 500 12px/1.3 var(--font);
+}
+.journal-page .st-btn { width: 26px; height: 26px; }
+.journal-page .st-value { min-width: 22px; }
+.journal-page .journal-notes {
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  width: 100%;
+  min-height: 66px;
+  outline: none;
 }
 
 /* Wąskie pole godziny również w mobilnym Safari. */
