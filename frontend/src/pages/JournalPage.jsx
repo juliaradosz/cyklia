@@ -18,6 +18,7 @@ import {
   SEX_ACT,
   PHASE_HINTS,
 } from "../utils.js";
+import { STRESS_LEVELS, stressLevel, splitSleep, joinSleep } from "../journalMetrics.js";
 import Icon from "../components/Icon.jsx";
 import { GlassDialog } from "../components/GlassDialog.jsx";
 
@@ -27,12 +28,14 @@ const EMPTY = {
   symptoms: [],
   notes: "",
   water: 0,
-  sleep: "",
+  sleepHours: "",
+  sleepMinutes: "",
   sleep_quality: "",
   steps: "",
   activity: 0,
   libido: "",
-  stress: "",
+  stressScore: "",
+  legacyStress: null,
   mucus: "",
   weight: "",
   bleeding: [],
@@ -78,6 +81,7 @@ export default function JournalPage() {
   const [retry, setRetry] = useState(0);
   const [entries, setEntries] = useState([]);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showAllSymptoms, setShowAllSymptoms] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -133,6 +137,7 @@ export default function JournalPage() {
     setLoadedDate(null);
     setEntryError("");
     setSaved(false);
+    setSaveError("");
     setJumpDate(date);
     setPillTimeInput(nowHM());
     api(`/entries/${date}`).then((e) => {
@@ -153,12 +158,13 @@ export default function JournalPage() {
           symptoms: e.symptoms ? JSON.parse(e.symptoms) : [],
           notes: e.notes ?? "",
           water: e.water ?? 0,
-          sleep: e.sleep ?? "",
+          ...splitSleep(e.sleep),
           sleep_quality: e.sleep_quality ?? "",
           steps: e.steps ?? "",
           activity: e.activity ?? 0,
           libido: e.libido ?? "",
-          stress: e.stress ?? "",
+          stressScore: e.stress_score == null ? "" : String(e.stress_score),
+          legacyStress: e.stress ?? null,
           mucus: e.mucus ?? "",
           weight: e.weight ?? "",
           bleeding: e.bleeding ? JSON.parse(e.bleeding) : [],
@@ -250,7 +256,12 @@ export default function JournalPage() {
     e.preventDefault();
     if (loadedDate !== date || busy) return;
     setBusy(true);
+    setSaveError("");
     try {
+      const sleepHours = joinSleep(form.sleepHours, form.sleepMinutes);
+      if (form.stressScore !== "" && !stressLevel(form.stressScore)) {
+        throw new Error("Wpisz całkowity wynik stresu od 0 do 100.");
+      }
       await api(`/entries/${date}`, {
         method: "PUT",
         body: {
@@ -259,12 +270,12 @@ export default function JournalPage() {
           symptoms: form.symptoms,
           notes: form.notes || null,
           water: form.water ? Number(form.water) : null,
-          sleep: form.sleep ? Number(form.sleep) : null,
+          sleep: sleepHours,
           sleep_quality: form.sleep_quality || null,
           steps: form.steps ? Number(form.steps) : null,
           activity: form.activity ? Number(form.activity) : null,
           libido: form.libido || null,
-          stress: form.stress ? Number(form.stress) : null,
+          stress_score: form.stressScore === "" ? null : Number(form.stressScore),
           mucus: form.mucus || null,
           weight: form.weight ? Number(form.weight) : null,
           bleeding: form.bleeding,
@@ -278,6 +289,8 @@ export default function JournalPage() {
       if (returnTo === "kalendarz") {
         navigate(`/kalendarz?date=${encodeURIComponent(date)}`, { replace: true });
       }
+    } catch (err) {
+      setSaveError(err.message || "Nie udało się zapisać wpisu.");
     } finally {
       setBusy(false);
     }
@@ -689,23 +702,26 @@ export default function JournalPage() {
             <b>Ciało</b>
           </div>
           <div className="vital-grid">
-            <div className="vital-field">
-              <label className="journal-field-label">
-                Poziom stresu
-              </label>
-              <select
-                value={form.stress}
-                onChange={(e) =>
-                  setForm({ ...form, stress: Number(e.target.value) })
-                }
-              >
-                <option value="">—</option>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <option key={n} value={n}>
-                    {n === 1 ? "1 — bardzo niski" : n === 5 ? "5 — bardzo wysoki" : n}
-                  </option>
+            <div className="vital-field journal-stress">
+              <label className="journal-field-label" htmlFor="stress-score">Poziom stresu (0–100)</label>
+              <div className="stress-score-row">
+                <input id="stress-score" type="number" min="0" max="100" step="1" inputMode="numeric"
+                  value={form.stressScore} placeholder="—"
+                  onChange={(e) => setForm({ ...form, stressScore: e.target.value })} />
+                <span className="stress-result" style={{ color: stressLevel(form.stressScore)?.color }}>
+                  {stressLevel(form.stressScore)?.label || "Wpisz wynik"}
+                </span>
+              </div>
+              <div className="stress-legend">
+                {STRESS_LEVELS.map((level) => (
+                  <span key={level.max} className={stressLevel(form.stressScore) === level ? "on" : ""} style={{ "--level-color": level.color }}>
+                    {level.range} · {level.label}
+                  </span>
                 ))}
-              </select>
+              </div>
+              <p className="stress-hint">W tej skali im wyższy wynik, tym większe obciążenie organizmu (stres fizjologiczny) i mniejsza regeneracja w danym momencie. Własny wpis nie jest pomiarem medycznym.</p>
+              {form.stressScore === "" && form.legacyStress != null &&
+                <p className="stress-hint">Starszy wpis: {form.legacyStress}/5. Nie został przeliczony na nową skalę.</p>}
             </div>
             <div className="vital-field">
               <label className="journal-field-label">
@@ -750,18 +766,15 @@ export default function JournalPage() {
           </div>
           <div className="vital-grid">
             <div className="vital-field">
-              <label className="journal-field-label">
-                Sen (godziny)
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                max="16"
-                value={form.sleep}
-                onChange={(e) => setForm({ ...form, sleep: e.target.value })}
-                placeholder="np. 7.5"
-              />
+              <label className="journal-field-label" htmlFor="sleep-hours">Sen</label>
+              <div className="sleep-duration">
+                <label><input id="sleep-hours" type="number" min="0" max="24" step="1" inputMode="numeric"
+                  aria-label="Godziny snu" value={form.sleepHours} placeholder="—"
+                  onChange={(e) => setForm({ ...form, sleepHours: e.target.value })} /> h</label>
+                <label><input type="number" min="0" max="59" step="1" inputMode="numeric"
+                  aria-label="Minuty snu" value={form.sleepMinutes} placeholder="—"
+                  onChange={(e) => setForm({ ...form, sleepMinutes: e.target.value })} /> min</label>
+              </div>
             </div>
             <div className="vital-field">
               <label className="journal-field-label">
@@ -901,6 +914,7 @@ export default function JournalPage() {
               ? "Zapisano ✓"
               : `Zapisz wpis · ${formatPL(date).split(",")[1] || date}`}
           </button>
+          {saveError && <div className="j-saved-note" role="alert">{saveError}</div>}
           {saved && <div className="j-saved-note">Wpis zapisany. Dziękuję! 💗</div>}
         </div>
       </form>

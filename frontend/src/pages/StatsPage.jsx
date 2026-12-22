@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client.js";
+import { formatSleep } from "../journalMetrics.js";
 import { shortPL, MOODS } from "../utils.js";
 
 function Bars({ label, rows, fmt }) {
@@ -26,7 +27,7 @@ function Bars({ label, rows, fmt }) {
   );
 }
 
-function Spark({ points, tip }) {
+function Spark({ points, tip, valueFmt }) {
   if (!points || points.length < 2) return null;
   const min = Math.min(...points.map((p) => p[1]));
   const max = Math.max(...points.map((p) => p[1]));
@@ -40,7 +41,7 @@ function Spark({ points, tip }) {
           title={`${shortPL(d)}: ${tip(v)}`}
           style={{ height: `${((v - min) / range) * 100}%` }}
         >
-          <span className="val">{v}</span>
+          <span className="val">{valueFmt ? valueFmt(v) : v}</span>
           <span className="tip">{shortPL(d)}</span>
         </div>
       ))}
@@ -95,8 +96,8 @@ export default function StatsPage() {
       <div className="stats-num-row">
         <Num value={stats.entry_count} label="wpisy w dzienniku" />
         <Num
-          value={stats.average_sleep !== null ? stats.average_sleep : "—"}
-          label="śr. sen (h)"
+          value={formatSleep(stats.average_sleep)}
+          label="śr. sen"
         />
         <Num
           value={
@@ -220,7 +221,8 @@ export default function StatsPage() {
               najwięcej.
             </p>
             <Bars
-              label="Średni sen (h)"
+              label="Średni sen"
+              fmt={formatSleep}
               rows={stats.phases.map((p) => ({ label: p.phase, v: p.sleep }))}
             />
           </>
@@ -235,10 +237,10 @@ export default function StatsPage() {
       <div className="stats-sec">
         <h2>Sen i kroki — ostatnie 14 dni</h2>
         <p className="muted" style={{ fontSize: 12 }}>
-          Sen (h)
+          Sen
         </p>
         {stats.sleep_trend && stats.sleep_trend.length >= 2 ? (
-          <Spark points={stats.sleep_trend} tip={(v) => `${v} h`} />
+          <Spark points={stats.sleep_trend} tip={formatSleep} valueFmt={(v) => { const m = Math.round(v * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; }} />
         ) : (
           <p className="muted">Za mało danych o śnie.</p>
         )}

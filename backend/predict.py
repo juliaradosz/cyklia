@@ -346,7 +346,7 @@ def analyze_journal(user_id, days=45):
     mood_count = Counter()
     phase_syms = {}
     phase_days = Counter()
-    sleeps, stresses, waters, activities, temps = [], [], [], [], []
+    sleeps, stresses, legacy_stresses, waters, activities, temps = [], [], [], [], [], []
     n_notes = 0
 
     for e in filtered:
@@ -360,8 +360,10 @@ def analyze_journal(user_id, days=45):
             mood_count[m] += 1
         if e["sleep"] is not None:
             sleeps.append(float(e["sleep"]))
-        if e["stress"] is not None:
-            stresses.append(int(e["stress"]))
+        if e.get("stress_score") is not None:
+            stresses.append(int(e["stress_score"]))
+        elif e["stress"] is not None:
+            legacy_stresses.append(int(e["stress"]))
         if e["water"] is not None:
             waters.append(int(e["water"]))
         if e["activity"] is not None:
@@ -393,8 +395,10 @@ def analyze_journal(user_id, days=45):
         },
         "symptoms": top(sym_count),
         "moods": top(mood_count),
-        "sleep_avg": round(sum(sleeps) / len(sleeps), 1) if sleeps else None,
+        "sleep_avg": round(sum(sleeps) / len(sleeps), 4) if sleeps else None,
         "stress_avg": round(sum(stresses) / len(stresses), 1) if stresses else None,
+        "stress_scale_max": 100,
+        "legacy_stress_avg_1_to_5": round(sum(legacy_stresses) / len(legacy_stresses), 1) if legacy_stresses else None,
         "water_avg": round(sum(waters) / len(waters), 1) if waters else None,
         "activity_avg": round(sum(activities) / len(activities)) if activities else None,
         "temp_avg": round(sum(temps) / len(temps), 2) if temps else None,
@@ -422,10 +426,13 @@ def _local_analyze(stats):
             + ", ".join(m["name"] for m in stats["moods"][:3])
             + "."
         )
-    if stats["sleep_avg"]:
-        parts.append(f"Średnia długość snu to {stats['sleep_avg']} h.")
-    if stats["stress_avg"]:
-        parts.append(f"Średni poziom stresu to {stats['stress_avg']}/5.")
+    if stats["sleep_avg"] is not None:
+        minutes = round(stats["sleep_avg"] * 60)
+        parts.append(f"Średnia długość snu to {minutes // 60} h {minutes % 60:02d} min.")
+    if stats["stress_avg"] is not None:
+        parts.append(f"Średni zapisany wynik stresu to {stats['stress_avg']}/100.")
+    if stats.get("legacy_stress_avg_1_to_5") is not None:
+        parts.append(f"Starsze wpisy w skali 1–5 miały średnią {stats['legacy_stress_avg_1_to_5']}/5.")
     parts.append(
         "Zapisuj objawy i nastrój codziennie, a analiza będzie coraz dokładniejsza."
     )
@@ -459,7 +466,7 @@ def _llm_analyze(stats):
                     "Podsumowanie danych:\n" + json.dumps(stats, ensure_ascii=False)
                     + "\n\nNapisz przyjazną analizę: co zwykle towarzyszy jej cyklowi, "
                     "czy objawy mają związek z fazą cyklu, na co może zwrócić uwagę "
-                    "i co może pomóc. Wspomnij o śnie i stresie, jeśli są dane. "
+                    "i co może pomóc. Wspomnij o śnie i stresie, jeśli są dane. Wyniki stresu 0–100 i starsze 1–5 to odrębne skale; nie porównuj ich ani nie diagnozuj na ich podstawie. "
                     "Jeśli danych jest mało, zachęć do codziennego zapisywania."
                 ),
             },

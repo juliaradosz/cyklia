@@ -193,6 +193,11 @@ Każde przypomnienie wysyłane **najwyżej raz dziennie** (tabela `notification_
   libido, śluz, stres, sen, woda, aktywność, kroki, seks, krwawienie, trawienie,
   notatki. Listy zapisywane jako JSON (pole `digestive` zostaje w API dla
   starych wpisów, ale nie ma go już w formularzu).
+  Stres: nowe pole `stress_score` (0–100, całkowity wynik), z przedziałami
+  0–29 odprężony, 30–59 normalny, 60–79 średni, 80–100 wysoki.
+  Wcześniejsze `stress` (1–5) pozostaje w bazie bez sztucznego przeliczania;
+  analiza dziennika rozdziela obie skale. Sen w formularzu to godziny i minuty,
+  w API i SQLite nadal ułamkowe godziny (`sleep`), bez utraty dokładności minut.
 - Statystyki: średnia długość cyklu (odstępy między początkami) i okresu
   (1–21 dni), temperatury, nastroje, objawy, średnie snu/kroków/aktywności
   w fazach (okres / folikularna / lutealna lub przerwa przy tabletkach).
