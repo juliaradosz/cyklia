@@ -177,6 +177,17 @@ CREATE TABLE IF NOT EXISTS couple_quiz (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS couple_quiz_topics (
+    user_id INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    role TEXT NOT NULL,
+    answers TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, date, topic, role),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS daily_needs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,

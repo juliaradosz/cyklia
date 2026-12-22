@@ -491,10 +491,8 @@ _PARTNER_TIPS = {
                "mniej energii. Ciepło, cierpliwość i odciążenie w obowiązkach bardzo pomagają.",
     "Faza folikularna": "To zwykle czas rosnącej energii i lepszego nastroju — dobry moment "
                         "na wspólne aktywności, spacer czy wyjście.",
-    "Dni płodne": "Energia i ochota na bliskość często są wtedy większe. "
-                  "Jeśli nie planujecie ciąży, pamiętajcie o zabezpieczeniu.",
-    "Owulacja": "Szczyt energii w cyklu — często lepszy nastrój i więcej ochoty na bliskość. "
-                "Jeśli nie planujecie ciąży, pamiętajcie o zabezpieczeniu.",
+    "Dni płodne": "Zapytaj, jak się dziś czuje i jaki wspólny plan jej odpowiada.",
+    "Owulacja": "Prognoza owulacji nie mówi o ochocie na bliskość. Zapytaj o potrzeby.",
     "Faza lutealna": "Przed okresem mogą pojawić się zmęczenie, drażliwość, wzdęcia czy "
                      "tkliwość piersi. Więcej cierpliwości, przytulenie i drobne gesty robią różnicę.",
 }
@@ -524,7 +522,7 @@ def partner_text(user_id, feel, name, extra=""):
             f"Napisz 2–4 zdania po polsku, zwracając się do partnera na „ty”: jak {name} "
             "może się dziś czuć i jak konkretnie może poprawić jej dzień (jeśli dziś sama "
             "wpisała objawy, nastrój lub czego potrzebuje — to jest najważniejsze). Ciepło, konkretnie, bez list, "
-            "procentów i bez straszenia. O niej pisz w trzeciej osobie (ona)."
+            "procentów i bez straszenia. Nie wnioskuj o libido ani o zgodzie na dotyk z fazy cyklu. O niej pisz w trzeciej osobie (ona)."
         )
         messages = [
             {

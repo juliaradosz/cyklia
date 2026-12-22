@@ -99,7 +99,7 @@ def create_app():
         for table in (
             "chat_messages", "chat_sessions", "user_articles", "comments", "posts",
             "entries", "cycles", "pill_logs", "patch_logs", "push_subscriptions",
-            "notification_log", "partner_shares", "couple_quiz", "daily_needs",
+            "notification_log", "partner_shares", "couple_quiz", "couple_quiz_topics", "daily_needs",
         ):
             db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         db.execute("DELETE FROM users WHERE id = ?", (user_id,))
@@ -629,17 +629,13 @@ def create_app():
         )
         return jsonify(_partner_view(share))
 
-    @app.post("/api/p/<token>/quiz")
+    @app.route("/api/p/<token>/quiz", methods=["GET", "POST"])
     def partner_quiz(token):
         """Partner odpowiada na dzisiejszy quiz dla par."""
         share = db.query_one("SELECT * FROM partner_shares WHERE token = ?", (token,))
         if not share or len(token) < 16:
             return jsonify({"error": "Link wygasł albo został wyłączony."}), 404
-        data = request.get_json(silent=True) or {}
-        err = _save_quiz(share["user_id"], "partner", data.get("answers"))
-        if err:
-            return jsonify({"error": err}), 400
-        return jsonify(_quiz_state(share["user_id"], "partner"))
+        return _quiz_request(share["user_id"], "partner")
 
     # ---------- Dla par: quiz, randki, „czego dziś potrzebuję” ----------
 
@@ -658,14 +654,10 @@ def create_app():
                 "SELECT id FROM partner_shares WHERE user_id = ?", (user_id,))),
         })
 
-    @app.post("/api/couple/quiz")
+    @app.route("/api/couple/quiz", methods=["GET", "POST"])
     @auth.auth_required
     def couple_quiz(user_id):
-        data = request.get_json(silent=True) or {}
-        err = _save_quiz(user_id, "her", data.get("answers"))
-        if err:
-            return jsonify({"error": err}), 400
-        return jsonify(_quiz_state(user_id, "her"))
+        return _quiz_request(user_id, "her")
 
     @app.put("/api/couple/needs")
     @auth.auth_required
@@ -1465,7 +1457,7 @@ def _partner_view(share):
     dtp = ctx.get("days_to_period")
     if period_day:
         headline, sub = "Okres", f"Dzień {period_day}"
-    elif in_break:
+    elif in_break and share["show_pills"]:
         headline = "Przerwa w tabletkach"
         sub = f"Dzień {-pill['pack_day']} z {pill['break_days']}"
     elif dtp is not None:
@@ -1485,7 +1477,10 @@ def _partner_view(share):
         phase = "Przerwa"
     if not phase and ctx.get("on_pills"):
         phase = None
+    if (not share["show_fertile"] and phase in ("Dni płodne", "Owulacja")) or (not share["show_pills"] and phase == "Przerwa"):
+        phase = None
     feel["phase_name"] = phase
+    feel["phase"] = phase
 
     out = {
         "name": name,
@@ -1497,7 +1492,7 @@ def _partner_view(share):
         "cycle_day": ctx.get("cycle_day") if not ctx.get("on_pills") else None,
         "days_to_period": dtp,
         "next_period_start": ctx.get("next_period_start"),
-        "contraception": ctx.get("method") is not None,
+        "contraception": bool(share["show_pills"] and ctx.get("method") is not None),
     }
 
     if share["show_fertile"] and not ctx.get("on_pills") and ctx.get("fertile_start"):
@@ -1532,6 +1527,9 @@ def _partner_view(share):
         }
 
     out["week"] = _week_types(user_id, today)
+    for d in out["week"]:
+        if not share["show_fertile"] and d["type"] in ("fertile", "ovulation"):
+            d["type"] = "normal"
     out["needs"] = _needs_today(user_id)
 
     if share["show_feel"]:
@@ -1544,9 +1542,6 @@ def _partner_view(share):
                 + (", ".join(log_syms) or "brak")
                 + "; nastrój: " + (", ".join(log_moods) or "brak")
             )
-        if out["needs"]["items"]:
-            extra += ". Dziś potrzebuje: " + ", ".join(
-                n["label"].lower() for n in out["needs"]["items"])
         out["feel"] = {
             "symptoms": usual_syms,
             "moods": [m["name"] for m in feel.get("moods") or []],
@@ -1573,40 +1568,72 @@ def _phase_name(user_id):
     return feel.get("phase_name") or feel.get("phase")
 
 
-def _quiz_state(user_id, role):
-    """Stan dzisiejszego quizu z perspektywy roli: 'her' (ona) albo 'partner'."""
+def _quiz_state(user_id, role, topic_id=None, day=None):
     import json
-
-    quiz = couples.quiz_for(localtime.today())
+    day = day or localtime.today()
     rows = db.query(
-        "SELECT role, answers FROM couple_quiz WHERE user_id = ? AND date = ?",
-        (user_id, quiz["date"]),
+        "SELECT topic, role, answers FROM couple_quiz_topics WHERE user_id = ? AND date = ? "
+        "UNION ALL SELECT 'daily', role, answers FROM couple_quiz WHERE user_id = ? AND date = ?",
+        (user_id, day.isoformat(), user_id, day.isoformat()),
     )
-    ans = {r["role"]: json.loads(r["answers"]) for r in rows}
+    by_topic = {}
+    for r in rows:
+        try:
+            quiz = couples.quiz_for(day, r["topic"])
+            answers = json.loads(r["answers"])
+            if couples.valid_answers(quiz, answers):
+                by_topic.setdefault(r["topic"], {})[r["role"]] = answers
+        except (ValueError, KeyError, TypeError):
+            continue
+    catalog = couples.quiz_catalog()
+    recommended = catalog[day.toordinal() % len(catalog)]["id"]
+    if "daily" in by_topic or topic_id == "daily":
+        catalog.insert(0, {"id": "daily", "topic": "Quiz dnia (klasyczny)", "emoji": "💌"})
+    topic_id = topic_id or ("daily" if "daily" in by_topic else recommended)
+    quiz = couples.quiz_for(day, topic_id)
     other = "partner" if role == "her" else "her"
-    mine = ans.get(role)
-    out = dict(quiz)
-    out["mine"] = mine
-    out["other_done"] = other in ans
-    out["result"] = None
-    if mine and other in ans:
-        out["result"] = couples.quiz_summary(quiz, ans.get("her"), ans.get("partner"))
+    for t in catalog:
+        answers = by_topic.get(t["id"], {})
+        t.update(mine_done=role in answers, other_done=other in answers)
+    ans = by_topic.get(topic_id, {})
+    out = dict(quiz, topics=catalog, recommended=recommended, mine=ans.get(role),
+               other_done=other in ans, result=None)
+    if role in ans and other in ans:
+        out["result"] = couples.quiz_summary(quiz, ans["her"], ans["partner"])
     return out
 
 
-def _save_quiz(user_id, role, answers):
+def _quiz_request(user_id, role):
     import json
-
-    quiz = couples.quiz_for(localtime.today())
+    day = localtime.today()
+    if request.method == "GET":
+        topic_id = request.args.get("topic") or None
+        if topic_id is not None and topic_id != "daily" and topic_id not in couples.TOPICS:
+            return jsonify({"error": "Nieznany temat quizu."}), 400
+        return jsonify(_quiz_state(user_id, role, topic_id, day))
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({"error": "Nieprawidłowe dane."}), 400
+    topic_id = data.get("topic")
+    if not isinstance(topic_id, str) or (topic_id != "daily" and topic_id not in couples.TOPICS):
+        return jsonify({"error": "Wybierz temat quizu lub odśwież aplikację."}), 400
+    if data.get("date") != day.isoformat():
+        return jsonify({"error": "Zaczął się nowy dzień. Odśwież quiz."}), 409
+    quiz = couples.quiz_for(day, topic_id)
+    answers = data.get("answers")
     if not couples.valid_answers(quiz, answers):
-        return "Odpowiedz na wszystkie pytania."
-    db.execute(
-        "INSERT INTO couple_quiz (user_id, date, role, answers, created_at) VALUES (?, ?, ?, ?, ?) "
-        "ON CONFLICT(user_id, date, role) DO UPDATE SET answers = excluded.answers, "
-        "created_at = excluded.created_at",
-        (user_id, quiz["date"], role, json.dumps(answers), db.now_iso()),
-    )
-    return None
+        return jsonify({"error": "Odpowiedz na wszystkie pytania lub wybierz pominięcie."}), 400
+    if topic_id == "daily":
+        db.execute(
+            "INSERT INTO couple_quiz (user_id, date, role, answers, created_at) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(user_id, date, role) DO UPDATE SET answers=excluded.answers, created_at=excluded.created_at",
+            (user_id, day.isoformat(), role, json.dumps(answers), db.now_iso()))
+    else:
+        db.execute(
+            "INSERT INTO couple_quiz_topics (user_id, date, topic, role, answers, created_at) VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(user_id, date, topic, role) DO UPDATE SET answers=excluded.answers, created_at=excluded.created_at",
+            (user_id, day.isoformat(), topic_id, role, json.dumps(answers), db.now_iso()))
+    return jsonify(_quiz_state(user_id, role, topic_id, day))
 
 
 def _needs_today(user_id):

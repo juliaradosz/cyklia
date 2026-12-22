@@ -9,6 +9,7 @@ import {
   weekOf,
   WEEK_LETTERS,
   nowHM,
+  LIBIDO,
 } from "../utils.js";
 import { api } from "../api/client.js";
 import { useEffect, useRef, useState } from "react";
@@ -28,7 +29,7 @@ const SEX_ACT = [
   "Orgazm",
 ];
 
-const LIBIDO_ACT = ["Wysokie libido", "Średnie libido", "Niskie libido"];
+
 
 export default function Dashboard() {
   const { data, reload } = useCalendar();
@@ -46,6 +47,10 @@ export default function Dashboard() {
   const [sheet, setSheet] = useState(null);
   const [sexSel, setSexSel] = useState([]);
   const [libidoSel, setLibidoSel] = useState("");
+  const [sexDate, setSexDate] = useState("");
+  const [sexErr, setSexErr] = useState("");
+  const [sexBusy, setSexBusy] = useState(false);
+  const [sexLoaded, setSexLoaded] = useState(false);
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
   const [periodErr, setPeriodErr] = useState("");
@@ -102,13 +107,6 @@ export default function Dashboard() {
         } else {
           setPillLog(pl);
           setPatchLog(null);
-        }
-        try {
-          const sex = e?.sex ? JSON.parse(e.sex) : [];
-          setSexSel(SEX_ACT.filter((a) => sex.includes(a)));
-          setLibidoSel(LIBIDO_ACT.find((l) => sex.includes(l)) || "");
-        } catch {
-          /* ignore */
         }
       } catch {
         /* ignore */
@@ -223,8 +221,24 @@ export default function Dashboard() {
     shiftWeek(dx < 0 ? 1 : -1);
   }
 
-  function openSex() {
+  async function openSex() {
+    const day = activeDay;
+    setSexDate(day);
+    setSexSel([]);
+    setLibidoSel("");
+    setSexErr("");
+    setSexLoaded(false);
+    setSexBusy(true);
     setSheet("sex");
+    try {
+      const e = await api(`/entries/${day}`);
+      const sex = Array.isArray(e?.sex) ? e.sex : JSON.parse(e?.sex || "[]");
+      setSexSel(Array.isArray(sex) ? sex.filter(a => !LIBIDO.some(l => a === l + " libido")) : []);
+      setLibidoSel(e?.libido || (Array.isArray(sex) ? LIBIDO.find(l => sex.includes(l + " libido")) : "") || "");
+      setSexLoaded(true);
+    } catch (e) {
+      setSexErr(e.message || "Nie udało się odczytać dnia.");
+    } finally { setSexBusy(false); }
   }
 
   const defaultPeriodLength = Math.max(1, Math.min(14, Number(pred.period_length) || 5));
@@ -263,20 +277,19 @@ export default function Dashboard() {
   }
 
   async function saveSex() {
+    if (sexBusy || !sexLoaded) return;
+    setSexErr("");
+    setSexBusy(true);
     try {
-      const items = [...sexSel];
-      const lib = libidoSel ? libidoSel.split(" ")[0] : null;
-      if (lib) items.push(libidoSel);
-      await api(`/entries/${today}`, {
+      const e = await api(`/entries/${sexDate}`, {
         method: "PUT",
-        body: { sex: items, libido: lib },
+        body: { sex: sexSel, libido: libidoSel || null },
       });
-      const e = await api(`/entries/${today}`).catch(() => null);
-      setEntry(e);
+      if (sexDate === today) setEntry(e);
       setSheet(null);
-    } catch {
-      /* ignore */
-    }
+    } catch (e) {
+      setSexErr(e.message || "Nie udało się zapisać.");
+    } finally { setSexBusy(false); }
   }
 
   async function savePeriod() {
@@ -625,7 +638,7 @@ export default function Dashboard() {
       {sheet === "sex" && (
         <GlassDialog label="Seks i libido" onClose={() => setSheet(null)}>
             <div className="sheet-head">
-              <b>Seks i libido</b>
+              <b>Seks i libido · {dayMonthPL(sexDate)}</b>
               <button className="icon-btn" onClick={() => setSheet(null)} aria-label="Zamknij">
                 <Icon name="x" size={18} />
               </button>
@@ -644,7 +657,7 @@ export default function Dashboard() {
             </div>
             <div className="sheet-sub">Libido</div>
             <div className="sex-grid">
-              {LIBIDO_ACT.map((l) => (
+              {LIBIDO.map((l) => (
                 <button
                   key={l}
                   className={`sex-chip${libidoSel === l ? " on" : ""}`}
@@ -654,7 +667,8 @@ export default function Dashboard() {
                 </button>
               ))}
             </div>
-            <button className="btn block mt" onClick={saveSex}>
+            {sexErr && <div className="error mt">{sexErr}</div>}
+            <button className="btn block mt" disabled={sexBusy || !sexLoaded} onClick={saveSex}>
               Zapisz
             </button>
         </GlassDialog>
